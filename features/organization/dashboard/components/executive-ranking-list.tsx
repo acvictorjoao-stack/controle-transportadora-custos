@@ -55,8 +55,12 @@ function ExecutiveRankingCard({
             {emptyMessage}
           </p>
         ) : (
-          <div>
-            <div className="hidden grid-cols-[minmax(0,1fr)_6.5rem_6.5rem_3.75rem] gap-3 border-b border-border/70 pb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground sm:grid">
+          // O layout segue a largura do próprio card (container query), não a da tela:
+          // com o card largo, tabela de 4 colunas; com o card estreito (ex.: dois
+          // rankings lado a lado e menu expandido), o nome ocupa a linha inteira e os
+          // três valores vão, rotulados, para a linha de baixo.
+          <div className="@container">
+            <div className="hidden grid-cols-[minmax(0,1fr)_6.5rem_6.5rem_3.75rem] gap-3 border-b border-border/70 pb-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground @[29rem]:grid">
               <span>Nome</span>
               <span className="text-right">Faturamento</span>
               <span className="text-right">Lucro</span>
@@ -66,7 +70,7 @@ function ExecutiveRankingCard({
               {rows.map((row, index) => (
                 <li
                   key={row.id}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 border-b border-border/50 py-2.5 last:border-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_6.5rem_6.5rem_3.75rem]"
+                  className="grid grid-cols-1 gap-y-1.5 border-b border-border/50 py-2.5 last:border-0 last:pb-0 @[29rem]:grid-cols-[minmax(0,1fr)_6.5rem_6.5rem_3.75rem] @[29rem]:items-center @[29rem]:gap-x-3 @[29rem]:gap-y-1"
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
                     <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-semibold tabular-nums text-muted-foreground">
@@ -85,33 +89,39 @@ function ExecutiveRankingCard({
                       ) : null}
                     </div>
                   </div>
-                  <p
-                    className="text-right font-financial text-sm font-medium text-foreground"
-                    data-financial="true"
-                  >
-                    <span className="sr-only">Faturamento: </span>
-                    {formatCurrencyBr(row.revenue)}
-                  </p>
-                  <p
-                    className={cn(
-                      'col-start-2 text-right font-financial text-xs sm:col-start-auto sm:text-sm',
-                      signedClass(row.profit),
-                    )}
-                    data-financial="true"
-                  >
-                    <span className="text-muted-foreground sm:sr-only">Lucro </span>
-                    {row.profit == null ? '—' : formatCurrencyBr(row.profit)}
-                  </p>
-                  <p
-                    className={cn(
-                      'col-start-2 text-right font-financial text-xs sm:col-start-auto sm:text-sm',
-                      signedClass(row.marginPercent),
-                    )}
-                    data-financial="true"
-                  >
-                    <span className="text-muted-foreground sm:sr-only">Margem </span>
-                    {row.marginPercent == null ? '—' : formatPercent(row.marginPercent)}
-                  </p>
+                  {/* Card estreito: linha rotulada que quebra se faltar espaço (nada some).
+                      Card largo: `contents` devolve cada valor à sua coluna da tabela. */}
+                  <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 pl-[2.125rem] @[29rem]:contents">
+                    <p
+                      className="font-financial text-xs font-medium text-foreground @[29rem]:text-right @[29rem]:text-sm"
+                      data-financial="true"
+                    >
+                      <span className="font-normal text-muted-foreground @[29rem]:sr-only">
+                        Faturamento{' '}
+                      </span>
+                      {formatCurrencyBr(row.revenue)}
+                    </p>
+                    <p
+                      className={cn(
+                        'font-financial text-xs @[29rem]:text-right @[29rem]:text-sm',
+                        signedClass(row.profit),
+                      )}
+                      data-financial="true"
+                    >
+                      <span className="text-muted-foreground @[29rem]:sr-only">Lucro </span>
+                      {row.profit == null ? '—' : formatCurrencyBr(row.profit)}
+                    </p>
+                    <p
+                      className={cn(
+                        'font-financial text-xs @[29rem]:text-right @[29rem]:text-sm',
+                        signedClass(row.marginPercent),
+                      )}
+                      data-financial="true"
+                    >
+                      <span className="text-muted-foreground @[29rem]:sr-only">Margem </span>
+                      {row.marginPercent == null ? '—' : formatPercent(row.marginPercent)}
+                    </p>
+                  </div>
                 </li>
               ))}
             </ol>
