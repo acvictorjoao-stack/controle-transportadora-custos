@@ -8,8 +8,12 @@
 -- recomendada é só desligar o módulo (apagar as linhas de
 -- company_enabled_modules) e manter as tabelas.
 --
--- Rodar como dono do banco, numa transação:
+-- Ordem: primeiro reverter o aplicativo que usa o módulo; depois este script.
+-- Rodar como dono do banco, numa transação (o script não abre a própria, para
+-- permitir conferir antes do commit):
 --   begin; \i database/rollback/financiamentos-115.sql  -- conferir --  commit;
+-- Sem cascade: se algum objeto posterior depender destes, o drop falha e a
+-- transação inteira é desfeita.
 
 do $$
 declare
@@ -36,6 +40,11 @@ drop view if exists public.vehicle_financing_installment_status;
 
 drop function if exists public.reverse_vehicle_financing_payment(uuid, text, text, date);
 drop function if exists public.register_vehicle_financing_payment(uuid, date, numeric, text, numeric, jsonb, text, text, text);
+drop function if exists public.cancel_vehicle_financing(uuid, text);
+drop function if exists public.replace_vehicle_financing_links(uuid, date, jsonb);
+drop function if exists public.cancel_vehicle_financing_installment(uuid, text);
+drop function if exists public.set_vehicle_financing_installment_composition(uuid, numeric, numeric, numeric);
+drop function if exists public.update_vehicle_financing_details(uuid, jsonb);
 drop function if exists public.create_vehicle_financing(jsonb, jsonb, jsonb);
 
 drop table if exists public.vehicle_financing_history;
@@ -48,6 +57,8 @@ drop function if exists public.vehicle_financing_log_history();
 drop function if exists public.vehicle_financing_recompute_installment();
 drop function if exists public.vehicle_financing_payments_append_only();
 drop function if exists public.vehicle_financing_guard_installment();
+drop function if exists public.vehicle_financing_guard_link();
+drop function if exists public.vehicle_financing_guard_contract();
 drop function if exists public.vehicle_financing_validate_links();
 drop function if exists public.vehicle_financing_check_parent_company();
 drop function if exists public.vehicle_financing_allowed(uuid, text);

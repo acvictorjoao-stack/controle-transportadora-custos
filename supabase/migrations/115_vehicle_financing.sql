@@ -16,6 +16,23 @@
 --     (decisão 4).
 --   - Módulo desligado por padrão: as policies exigem a habilitação da empresa
 --     em company_enabled_modules, que só o service_role grava (decisão 8).
+--   - authenticated só LÊ as tabelas do módulo. Toda gravação passa pelas RPCs
+--     (security definer, com checagem explícita de habilitação + permissão e
+--     escopo pela empresa do registro). Triggers protegem o que é estrutural
+--     mesmo contra o dono do banco: contrato e vínculos não mudam depois de
+--     criados (exceto campos descritivos e encerramento de vínculo), e parcela
+--     com pagamento registrado não muda.
+--
+-- Dependências conhecidas (revisão da auditoria do PR #24):
+--   - Ferramentas de reset/hard delete das migrations 102, 103 e 104 usam
+--     listas fixas de tabelas e NÃO conhecem as tabelas deste módulo. Com o
+--     módulo vazio nada muda. Com dados do módulo numa empresa, a exclusão de
+--     vehicles, suppliers ou companies dessas ferramentas falha nas FKs
+--     RESTRICT daqui e a transação inteira é desfeita (falha segura, sem perda
+--     parcial). Antes de habilitar o módulo para uma empresa que passe por
+--     reset, essas ferramentas precisam incluir as tabelas novas (migration
+--     própria, com autorização).
+--   - Tipos TypeScript (supabase/types/database.ts) só depois de aplicada.
 --
 -- Reversão: database/rollback/financiamentos-115.sql.
 
@@ -40,6 +57,9 @@ comment on table public.company_enabled_modules is
 alter table public.company_enabled_modules enable row level security;
 -- Sem policies: authenticated e anon não leem nem gravam a tabela.
 
+-- Só responde "habilitado" para membro da empresa (ou dono da plataforma
+-- atuando por ela) e para chamadas de servidor sem usuário (service_role).
+-- Não revela a habilitação de uma empresa a usuários de outra.
 create or replace function public.company_module_enabled(
   p_company_id uuid,
   p_module_code text
@@ -51,17 +71,18 @@ security definer
 set search_path = public
 as $$
   select exists (
-    select 1
-    from public.company_enabled_modules m
-    where m.company_id = p_company_id
-      and m.module_code = p_module_code
-  );
+      select 1
+      from public.company_enabled_modules m
+      where m.company_id = p_company_id
+        and m.module_code = p_module_code
+    )
+    and (auth.uid() is null or public.is_company_member(p_company_id));
 $$;
 
 comment on function public.company_module_enabled(uuid, text) is
-  'true quando o módulo foi habilitado para a empresa (company_enabled_modules)';
+  'true quando o módulo foi habilitado para a empresa e quem pergunta é membro dela (ou servidor)';
 
--- Regra única das policies do módulo: empresa habilitada E permissão do usuário.
+-- Regra única de acesso do módulo: empresa habilitada E permissão do usuário.
 create or replace function public.vehicle_financing_allowed(
   p_company_id uuid,
   p_action text
@@ -87,8 +108,8 @@ insert into public.permissions (code, resource, action, description)
 values
   ('financiamentos:read',   'financiamentos', 'read',   'Ver contratos, parcelas e custos de financiamento'),
   ('financiamentos:create', 'financiamentos', 'create', 'Cadastrar contratos e registrar pagamentos de financiamento'),
-  ('financiamentos:update', 'financiamentos', 'update', 'Editar contratos e parcelas de financiamento'),
-  ('financiamentos:delete', 'financiamentos', 'delete', 'Cancelar contratos de financiamento')
+  ('financiamentos:update', 'financiamentos', 'update', 'Editar dados descritivos, composição, parcelas e veículos de financiamento'),
+  ('financiamentos:delete', 'financiamentos', 'delete', 'Cancelar contratos de financiamento sem pagamento')
 on conflict (code) do nothing;
 
 insert into public.role_permissions (role_id, permission_id, company_id, created_by)
@@ -451,6 +472,60 @@ create trigger vehicle_financing_vehicles_check_parent_company
   before insert or update of vehicle_id, company_id on public.vehicle_financing_vehicles
   for each row execute function public.vehicle_financing_check_parent_company();
 
+-- Contrato: depois de criado, só mudam os campos descritivos, o status (a
+-- partir de 'active') e a exclusão lógica. Vale até para o dono do banco.
+create or replace function public.vehicle_financing_guard_contract()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  c_mutable constant text[] := array[
+    'creditor_name', 'supplier_id', 'contract_number', 'title', 'notes',
+    'allocation_clause_text', 'status', 'deleted_at', 'updated_at', 'updated_by'
+  ];
+begin
+  if (to_jsonb(new) - c_mutable) is distinct from (to_jsonb(old) - c_mutable) then
+    raise exception 'Dados estruturais do contrato não podem ser alterados depois de criado'
+      using errcode = '42501';
+  end if;
+  if new.status is distinct from old.status and old.status <> 'active' then
+    raise exception 'Contrato % não pode mudar de status', old.status
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger vehicle_financings_guard
+  before update on public.vehicle_financings
+  for each row execute function public.vehicle_financing_guard_contract();
+
+-- Vínculo: depois de criado, só pode ser encerrado (end_date, uma vez) e
+-- receber observação. Troca de veículo/percentual = vínculo novo.
+create or replace function public.vehicle_financing_guard_link()
+returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  c_mutable constant text[] := array['end_date', 'notes', 'updated_at', 'updated_by'];
+begin
+  if (to_jsonb(new) - c_mutable) is distinct from (to_jsonb(old) - c_mutable) then
+    raise exception 'Veículo, percentual e início do vínculo não podem ser alterados; encerre e crie outro vínculo'
+      using errcode = '42501';
+  end if;
+  if new.end_date is distinct from old.end_date and old.end_date is not null then
+    raise exception 'Vínculo já encerrado não pode ser alterado' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+
+create trigger vehicle_financing_vehicles_guard
+  before update on public.vehicle_financing_vehicles
+  for each row execute function public.vehicle_financing_guard_link();
+
 -- Vínculos: sem sobreposição do mesmo veículo no contrato e percentuais
 -- somando 100 em toda data em que algum vínculo começa (ou 0, sem vínculo).
 create or replace function public.vehicle_financing_validate_links()
@@ -519,42 +594,72 @@ create constraint trigger vehicle_financing_vehicles_validate
   deferrable initially deferred
   for each row execute function public.vehicle_financing_validate_links();
 
--- Parcelas: campos de pagamento só mudam pelo recálculo interno; cancelamento
--- só sem valor pago; composição só pode ser informada, nunca estimada.
+-- Parcelas.
+-- * Recálculo a partir dos pagamentos: só o trigger de pagamentos (profundidade
+--   de trigger > 1, padrão da migration 106) muda valores pagos e status de
+--   pagamento — não há flag de sessão que um usuário possa ligar.
+-- * Número, contrato, vencimento e total nunca mudam.
+-- * Com pagamento válido (registrado e não estornado), a parcela não muda (nem
+--   composição nem cancelamento): corrige-se estornando primeiro.
+-- * Sem pagamento válido: a composição pode ser informada e a parcela cancelada.
 create or replace function public.vehicle_financing_guard_installment()
 returns trigger
 language plpgsql
 set search_path = public
 as $$
+declare
+  -- competence_month é coluna gerada: num BEFORE trigger ela ainda não está
+  -- calculada em NEW, então fica fora das comparações (deriva de due_date,
+  -- que é comparado).
+  c_paid constant text[] := array[
+    'paid_total', 'applied_interest_total', 'applied_principal_total',
+    'applied_charges_total', 'status', 'updated_at', 'updated_by', 'competence_month'
+  ];
+  c_editable constant text[] := array[
+    'principal_amount', 'interest_amount', 'charges_amount', 'composition_source',
+    'status', 'cancelled_at', 'notes', 'updated_at', 'updated_by', 'competence_month'
+  ];
+  v_has_payments boolean;
 begin
-  if current_setting('fleetcontrol.vf_recompute', true) = 'on' then
+  if pg_trigger_depth() > 1 then
+    if (to_jsonb(new) - c_paid) is distinct from (to_jsonb(old) - c_paid) then
+      raise exception 'Recálculo de pagamento só altera valores pagos e status'
+        using errcode = '42501';
+    end if;
     return new;
   end if;
 
-  if new.paid_total is distinct from old.paid_total
-     or new.applied_interest_total is distinct from old.applied_interest_total
-     or new.applied_principal_total is distinct from old.applied_principal_total
-     or new.applied_charges_total is distinct from old.applied_charges_total then
-    raise exception 'Valores pagos da parcela só mudam por pagamento ou estorno'
+  if (to_jsonb(new) - c_editable) is distinct from (to_jsonb(old) - c_editable) then
+    raise exception 'Número, contrato, vencimento, total e valores pagos da parcela não podem ser alterados'
       using errcode = '42501';
-  end if;
-
-  if new.company_id is distinct from old.company_id
-     or new.financing_id is distinct from old.financing_id
-     or new.number is distinct from old.number then
-    raise exception 'Empresa, contrato e número da parcela não podem ser alterados'
-      using errcode = '42501';
-  end if;
-
-  if new.status is distinct from old.status then
-    if new.status <> 'cancelled' or old.paid_total <> 0 then
-      raise exception 'A parcela só pode ser cancelada manualmente, e só sem valor pago'
-        using errcode = '42501';
-    end if;
   end if;
 
   if old.status = 'cancelled' then
     raise exception 'Parcela cancelada não pode ser alterada' using errcode = '42501';
+  end if;
+
+  if new.status is distinct from old.status and new.status <> 'cancelled' then
+    raise exception 'O status de pagamento da parcela só muda por pagamento ou estorno'
+      using errcode = '42501';
+  end if;
+
+  -- Pagamento válido = registrado e não estornado.
+  select exists (
+    select 1 from public.vehicle_financing_payments p
+    where p.company_id = old.company_id
+      and p.installment_id = old.id
+      and p.kind = 'payment'
+      and not exists (
+        select 1 from public.vehicle_financing_payments r
+        where r.company_id = p.company_id and r.reverses_payment_id = p.id
+      )
+  ) into v_has_payments;
+
+  if v_has_payments
+     and ((to_jsonb(new) - array['notes', 'updated_at', 'updated_by', 'competence_month'])
+          is distinct from (to_jsonb(old) - array['notes', 'updated_at', 'updated_by', 'competence_month'])) then
+    raise exception 'Parcela com pagamento válido não pode ser alterada; estorne o pagamento antes'
+      using errcode = '42501';
   end if;
 
   return new;
@@ -609,7 +714,6 @@ begin
   from public.vehicle_financing_installments i
   where i.company_id = new.company_id and i.id = new.installment_id;
 
-  perform set_config('fleetcontrol.vf_recompute', 'on', true);
   update public.vehicle_financing_installments i
   set paid_total = v_paid,
       applied_interest_total = v_int,
@@ -622,7 +726,6 @@ begin
         else 'pending'
       end
   where i.company_id = new.company_id and i.id = new.installment_id;
-  perform set_config('fleetcontrol.vf_recompute', 'off', true);
 
   return null;
 end;
@@ -698,11 +801,15 @@ create trigger vehicle_financing_payments_log_history
   for each row execute function public.vehicle_financing_log_history();
 
 -- ---------------------------------------------------------------------------
--- 9. RPC: criar contrato com veículos e parcelas numa transação
+-- 9. RPCs — únicas portas de gravação do módulo
 -- ---------------------------------------------------------------------------
--- O cronograma (inclusive Price/SAC) é calculado pelo motor da etapa 3 e
--- conferido aqui. Idempotente por (company_id, creation_request_id).
+-- Todas: SECURITY DEFINER, search_path fixo, sessão obrigatória, checagem de
+-- vehicle_financing_allowed(empresa do registro, ação) antes de qualquer
+-- leitura ou escrita, e toda consulta filtrada por essa empresa.
 
+-- 9.1 Criar contrato com veículos e parcelas numa transação.
+-- O cronograma (inclusive Price/SAC) vem do motor da etapa 3 e é conferido
+-- aqui. Idempotente por (company_id, creation_request_id).
 create or replace function public.create_vehicle_financing(
   p_financing jsonb,
   p_vehicles jsonb,
@@ -710,7 +817,7 @@ create or replace function public.create_vehicle_financing(
 )
 returns uuid
 language plpgsql
-security invoker
+security definer
 set search_path = public
 as $$
 declare
@@ -743,7 +850,7 @@ begin
 
   v_count := (p_financing ->> 'installment_count')::int;
   v_rows := jsonb_array_length(coalesce(p_installments, '[]'::jsonb));
-  if v_rows <> v_count then
+  if v_count is null or v_rows <> v_count then
     raise exception 'O cronograma tem % parcelas; o contrato informa %', v_rows, v_count
       using errcode = '22023';
   end if;
@@ -864,10 +971,249 @@ begin
 end;
 $$;
 
--- ---------------------------------------------------------------------------
--- 10. RPC: registrar pagamento e estorno
--- ---------------------------------------------------------------------------
+-- 9.2 Dados descritivos do contrato (lista fechada de campos).
+create or replace function public.update_vehicle_financing_details(
+  p_financing_id uuid,
+  p_changes jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_fin public.vehicle_financings;
+  v_unknown text;
+begin
+  if auth.uid() is null then
+    raise exception 'Sessão obrigatória' using errcode = '42501';
+  end if;
 
+  select * into v_fin from public.vehicle_financings where id = p_financing_id for update;
+  if not found or not public.vehicle_financing_allowed(v_fin.company_id, 'update') then
+    raise exception 'Contrato não encontrado ou sem permissão' using errcode = '42501';
+  end if;
+
+  select k into v_unknown
+  from jsonb_object_keys(coalesce(p_changes, '{}'::jsonb)) k
+  where k not in ('creditor_name', 'supplier_id', 'contract_number', 'title', 'notes', 'allocation_clause_text')
+  limit 1;
+  if v_unknown is not null then
+    raise exception 'Campo % não pode ser alterado por esta operação', v_unknown using errcode = '22023';
+  end if;
+
+  update public.vehicle_financings f
+  set creditor_name = case when p_changes ? 'creditor_name' then p_changes ->> 'creditor_name' else f.creditor_name end,
+      supplier_id = case when p_changes ? 'supplier_id' then nullif(p_changes ->> 'supplier_id', '')::uuid else f.supplier_id end,
+      contract_number = case when p_changes ? 'contract_number' then p_changes ->> 'contract_number' else f.contract_number end,
+      title = case when p_changes ? 'title' then p_changes ->> 'title' else f.title end,
+      notes = case when p_changes ? 'notes' then p_changes ->> 'notes' else f.notes end,
+      allocation_clause_text = case when p_changes ? 'allocation_clause_text' then p_changes ->> 'allocation_clause_text' else f.allocation_clause_text end,
+      updated_by = auth.uid()
+  where f.company_id = v_fin.company_id and f.id = v_fin.id;
+
+  return v_fin.id;
+end;
+$$;
+
+-- 9.3 Informar a composição de uma parcela (só antes de qualquer pagamento).
+create or replace function public.set_vehicle_financing_installment_composition(
+  p_installment_id uuid,
+  p_principal_amount numeric,
+  p_interest_amount numeric,
+  p_charges_amount numeric default 0
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_inst public.vehicle_financing_installments;
+begin
+  if auth.uid() is null then
+    raise exception 'Sessão obrigatória' using errcode = '42501';
+  end if;
+
+  select * into v_inst from public.vehicle_financing_installments where id = p_installment_id for update;
+  if not found or not public.vehicle_financing_allowed(v_inst.company_id, 'update') then
+    raise exception 'Parcela não encontrada ou sem permissão' using errcode = '42501';
+  end if;
+
+  if p_principal_amount is null or p_interest_amount is null then
+    raise exception 'Informe juros e principal como discriminados pelo credor' using errcode = '22023';
+  end if;
+
+  update public.vehicle_financing_installments i
+  set principal_amount = p_principal_amount,
+      interest_amount = p_interest_amount,
+      charges_amount = coalesce(p_charges_amount, 0),
+      composition_source = 'informed',
+      updated_by = auth.uid()
+  where i.company_id = v_inst.company_id and i.id = v_inst.id;
+
+  return v_inst.id;
+end;
+$$;
+
+-- 9.4 Cancelar uma parcela sem pagamento.
+create or replace function public.cancel_vehicle_financing_installment(
+  p_installment_id uuid,
+  p_reason text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_inst public.vehicle_financing_installments;
+begin
+  if auth.uid() is null then
+    raise exception 'Sessão obrigatória' using errcode = '42501';
+  end if;
+
+  select * into v_inst from public.vehicle_financing_installments where id = p_installment_id for update;
+  if not found or not public.vehicle_financing_allowed(v_inst.company_id, 'update') then
+    raise exception 'Parcela não encontrada ou sem permissão' using errcode = '42501';
+  end if;
+  if nullif(btrim(p_reason), '') is null then
+    raise exception 'Informe o motivo do cancelamento' using errcode = '22023';
+  end if;
+
+  update public.vehicle_financing_installments i
+  set status = 'cancelled',
+      cancelled_at = timezone('utc', now()),
+      notes = concat_ws(E'\n', i.notes, 'Cancelada: ' || p_reason),
+      updated_by = auth.uid()
+  where i.company_id = v_inst.company_id and i.id = v_inst.id;
+
+  return v_inst.id;
+end;
+$$;
+
+-- 9.5 Trocar os veículos do contrato a partir de uma data: encerra os vínculos
+-- vigentes no dia anterior e cria os novos. Percentuais validados no commit.
+create or replace function public.replace_vehicle_financing_links(
+  p_financing_id uuid,
+  p_effective_date date,
+  p_vehicles jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_fin public.vehicle_financings;
+  v_rows int;
+begin
+  if auth.uid() is null then
+    raise exception 'Sessão obrigatória' using errcode = '42501';
+  end if;
+
+  select * into v_fin from public.vehicle_financings where id = p_financing_id for update;
+  if not found or not public.vehicle_financing_allowed(v_fin.company_id, 'update') then
+    raise exception 'Contrato não encontrado ou sem permissão' using errcode = '42501';
+  end if;
+  if v_fin.status <> 'active' or v_fin.deleted_at is not null then
+    raise exception 'Só contratos ativos podem trocar de veículo' using errcode = '22023';
+  end if;
+  if p_effective_date is null or exists (
+    select 1 from public.vehicle_financing_vehicles l
+    where l.company_id = v_fin.company_id
+      and l.financing_id = v_fin.id
+      and l.end_date is null
+      and l.start_date >= p_effective_date
+  ) then
+    raise exception 'A data da troca precisa ser posterior ao início dos vínculos vigentes'
+      using errcode = '22023';
+  end if;
+
+  update public.vehicle_financing_vehicles l
+  set end_date = p_effective_date - 1,
+      updated_by = auth.uid()
+  where l.company_id = v_fin.company_id
+    and l.financing_id = v_fin.id
+    and l.end_date is null;
+
+  insert into public.vehicle_financing_vehicles (
+    company_id, financing_id, vehicle_id, share_percent, start_date, notes, created_by, updated_by
+  )
+  select v_fin.company_id, v_fin.id, (e ->> 'vehicle_id')::uuid,
+         coalesce((e ->> 'share_percent')::numeric, 100),
+         p_effective_date, e ->> 'notes', auth.uid(), auth.uid()
+  from jsonb_array_elements(coalesce(p_vehicles, '[]'::jsonb)) e;
+
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    raise exception 'Informe ao menos um veículo' using errcode = '22023';
+  end if;
+
+  return v_fin.id;
+end;
+$$;
+
+-- 9.6 Cancelar contrato sem nenhum pagamento registrado (exige :delete).
+create or replace function public.cancel_vehicle_financing(
+  p_financing_id uuid,
+  p_reason text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_fin public.vehicle_financings;
+begin
+  if auth.uid() is null then
+    raise exception 'Sessão obrigatória' using errcode = '42501';
+  end if;
+
+  select * into v_fin from public.vehicle_financings where id = p_financing_id for update;
+  if not found or not public.vehicle_financing_allowed(v_fin.company_id, 'delete') then
+    raise exception 'Contrato não encontrado ou sem permissão' using errcode = '42501';
+  end if;
+  if nullif(btrim(p_reason), '') is null then
+    raise exception 'Informe o motivo do cancelamento' using errcode = '22023';
+  end if;
+  if exists (
+    select 1
+    from public.vehicle_financing_payments p
+    join public.vehicle_financing_installments i
+      on i.company_id = p.company_id and i.id = p.installment_id
+    where i.company_id = v_fin.company_id
+      and i.financing_id = v_fin.id
+      and p.kind = 'payment'
+      and not exists (
+        select 1 from public.vehicle_financing_payments r
+        where r.company_id = p.company_id and r.reverses_payment_id = p.id
+      )
+  ) then
+    raise exception 'Contrato com pagamento válido não pode ser cancelado; estorne os pagamentos antes' using errcode = '22023';
+  end if;
+
+  update public.vehicle_financing_installments i
+  set status = 'cancelled',
+      cancelled_at = timezone('utc', now()),
+      notes = concat_ws(E'\n', i.notes, 'Contrato cancelado: ' || p_reason),
+      updated_by = auth.uid()
+  where i.company_id = v_fin.company_id
+    and i.financing_id = v_fin.id
+    and i.status <> 'cancelled';
+
+  update public.vehicle_financings f
+  set status = 'cancelled',
+      notes = concat_ws(E'\n', f.notes, 'Cancelado: ' || p_reason),
+      updated_by = auth.uid()
+  where f.company_id = v_fin.company_id and f.id = v_fin.id;
+
+  return v_fin.id;
+end;
+$$;
+
+-- 9.7 Registrar pagamento.
 create or replace function public.register_vehicle_financing_payment(
   p_installment_id uuid,
   p_payment_date date,
@@ -908,12 +1254,8 @@ begin
   from public.vehicle_financing_installments
   where id = p_installment_id
   for update;
-  if not found then
-    raise exception 'Parcela não encontrada' using errcode = 'P0002';
-  end if;
-
-  if not public.vehicle_financing_allowed(v_inst.company_id, 'create') then
-    raise exception 'Sem permissão para registrar pagamentos nesta empresa' using errcode = '42501';
+  if not found or not public.vehicle_financing_allowed(v_inst.company_id, 'create') then
+    raise exception 'Parcela não encontrada ou sem permissão para registrar pagamento' using errcode = '42501';
   end if;
 
   select * into v_existing
@@ -933,8 +1275,8 @@ begin
   if v_inst.status = 'cancelled' or v_fin.status = 'cancelled' or v_fin.deleted_at is not null then
     raise exception 'Parcela ou contrato cancelado' using errcode = '22023';
   end if;
-  if p_amount is null or p_amount <= 0 or v_late < 0 or v_late > p_amount then
-    raise exception 'Valor do pagamento ou dos encargos de atraso inválido' using errcode = '22023';
+  if p_payment_date is null or p_amount is null or p_amount <= 0 or v_late < 0 or v_late > p_amount then
+    raise exception 'Data, valor do pagamento ou encargos de atraso inválidos' using errcode = '22023';
   end if;
 
   v_net := p_amount - v_late;
@@ -962,6 +1304,13 @@ begin
     if v_int < 0 or v_pri < 0 or v_chg < 0 or v_int + v_pri + v_chg > v_net then
       raise exception 'Discriminação do credor inválida para o valor pago' using errcode = '22023';
     end if;
+    v_open_interest := v_inst.interest_amount - v_inst.applied_interest_total;
+    v_open_principal := v_inst.principal_amount - v_inst.applied_principal_total;
+    v_open_charges := v_inst.charges_amount - v_inst.applied_charges_total;
+    if v_int > v_open_interest or v_pri > v_open_principal or v_chg > v_open_charges then
+      raise exception 'Discriminação do credor excede juros, principal ou encargos em aberto'
+        using errcode = '22023';
+    end if;
   elsif v_inst.composition_source = 'unknown' then
     -- Sem composição não há o que aplicar: nada é estimado (decisão 2).
     v_source := 'unknown_composition';
@@ -977,16 +1326,6 @@ begin
     v_open_principal := v_inst.principal_amount - v_inst.applied_principal_total;
     v_int := least(v_net, greatest(v_open_interest, 0));
     v_pri := least(v_net - v_int, greatest(v_open_principal, 0));
-  end if;
-
-  if v_source = 'creditor_statement' and v_inst.composition_source <> 'unknown' then
-    v_open_interest := v_inst.interest_amount - v_inst.applied_interest_total;
-    v_open_principal := v_inst.principal_amount - v_inst.applied_principal_total;
-    v_open_charges := v_inst.charges_amount - v_inst.applied_charges_total;
-    if v_int > v_open_interest or v_pri > v_open_principal or v_chg > v_open_charges then
-      raise exception 'Discriminação do credor excede juros, principal ou encargos em aberto'
-        using errcode = '22023';
-    end if;
   end if;
 
   insert into public.vehicle_financing_payments (
@@ -1005,6 +1344,7 @@ begin
 end;
 $$;
 
+-- 9.8 Estornar pagamento.
 create or replace function public.reverse_vehicle_financing_payment(
   p_payment_id uuid,
   p_reason text,
@@ -1026,12 +1366,9 @@ begin
   end if;
 
   select * into v_pay from public.vehicle_financing_payments where id = p_payment_id;
-  if not found or v_pay.kind <> 'payment' then
-    raise exception 'Pagamento não encontrado' using errcode = 'P0002';
-  end if;
-
-  if not public.vehicle_financing_allowed(v_pay.company_id, 'create') then
-    raise exception 'Sem permissão para estornar pagamentos nesta empresa' using errcode = '42501';
+  if not found or v_pay.kind <> 'payment'
+     or not public.vehicle_financing_allowed(v_pay.company_id, 'create') then
+    raise exception 'Pagamento não encontrado ou sem permissão para estornar' using errcode = '42501';
   end if;
 
   perform 1 from public.vehicle_financing_installments
@@ -1058,7 +1395,7 @@ begin
     allocation_source, payment_method, reason, idempotency_key, created_by
   )
   values (
-    v_pay.company_id, v_pay.installment_id, 'reversal', v_pay.id, p_reversal_date, v_pay.amount,
+    v_pay.company_id, v_pay.installment_id, 'reversal', v_pay.id, coalesce(p_reversal_date, current_date), v_pay.amount,
     v_pay.late_charges_amount, v_pay.applied_interest, v_pay.applied_principal, v_pay.applied_charges,
     v_pay.unapplied_amount, v_pay.allocation_source, v_pay.payment_method, p_reason,
     p_idempotency_key, auth.uid()
@@ -1070,8 +1407,9 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 11. Views (security_invoker: valem as policies de quem consulta)
+-- 10. Views (security_invoker: valem as policies de quem consulta)
 -- ---------------------------------------------------------------------------
+-- Contratos excluídos (deleted_at) não aparecem em nenhuma view.
 
 create view public.vehicle_financing_installment_status
 with (security_invoker = true)
@@ -1085,7 +1423,10 @@ select
       then current_date - i.due_date
     else 0
   end as days_overdue
-from public.vehicle_financing_installments i;
+from public.vehicle_financing_installments i
+join public.vehicle_financings f
+  on f.company_id = i.company_id and f.id = i.financing_id
+where f.deleted_at is null;
 
 -- Saldo devedor só quando toda parcela ativa tem composição; senão, saldo
 -- nominal de parcelas a vencer (decisão 6).
@@ -1156,9 +1497,12 @@ with base as (
   from public.vehicle_financing_payments p
   join public.vehicle_financing_installments i
     on i.company_id = p.company_id and i.id = p.installment_id
+  join public.vehicle_financings f
+    on f.company_id = i.company_id and f.id = i.financing_id
   left join public.vehicle_financing_payments orig
     on orig.company_id = p.company_id and orig.id = p.reverses_payment_id
   where p.late_charges_amount <> 0
+    and f.deleted_at is null
 ),
 monthly as (
   select company_id, financing_id, month,
@@ -1196,8 +1540,10 @@ comment on view public.vehicle_financing_monthly_cost is
   'Custo financeiro (juros + encargos + atraso), amortização e parcela por contrato, veículo e mês. vehicle_id nulo = sem veículo vigente no fim do mês.';
 
 -- ---------------------------------------------------------------------------
--- 12. RLS
+-- 11. RLS: authenticated só lê, e só na empresa habilitada com permissão.
 -- ---------------------------------------------------------------------------
+-- Não há policies de INSERT/UPDATE/DELETE: mesmo que um grant de escrita
+-- reapareça (ex.: privilégios padrão do projeto), a RLS recusa.
 
 alter table public.vehicle_financings enable row level security;
 alter table public.vehicle_financing_vehicles enable row level security;
@@ -1208,109 +1554,89 @@ alter table public.vehicle_financing_history enable row level security;
 create policy vehicle_financings_select on public.vehicle_financings
   for select to authenticated
   using (public.vehicle_financing_allowed(company_id, 'read'));
-create policy vehicle_financings_insert on public.vehicle_financings
-  for insert to authenticated
-  with check (public.vehicle_financing_allowed(company_id, 'create'));
-create policy vehicle_financings_update on public.vehicle_financings
-  for update to authenticated
-  using (public.vehicle_financing_allowed(company_id, 'update'))
-  with check (public.vehicle_financing_allowed(company_id, 'update'));
 
 create policy vehicle_financing_vehicles_select on public.vehicle_financing_vehicles
   for select to authenticated
   using (public.vehicle_financing_allowed(company_id, 'read'));
-create policy vehicle_financing_vehicles_insert on public.vehicle_financing_vehicles
-  for insert to authenticated
-  with check (public.vehicle_financing_allowed(company_id, 'create'));
-create policy vehicle_financing_vehicles_update on public.vehicle_financing_vehicles
-  for update to authenticated
-  using (public.vehicle_financing_allowed(company_id, 'update'))
-  with check (public.vehicle_financing_allowed(company_id, 'update'));
 
 create policy vehicle_financing_installments_select on public.vehicle_financing_installments
   for select to authenticated
   using (public.vehicle_financing_allowed(company_id, 'read'));
-create policy vehicle_financing_installments_insert on public.vehicle_financing_installments
-  for insert to authenticated
-  with check (public.vehicle_financing_allowed(company_id, 'create'));
-create policy vehicle_financing_installments_update on public.vehicle_financing_installments
-  for update to authenticated
-  using (public.vehicle_financing_allowed(company_id, 'update'))
-  with check (public.vehicle_financing_allowed(company_id, 'update'));
 
 create policy vehicle_financing_payments_select on public.vehicle_financing_payments
   for select to authenticated
   using (public.vehicle_financing_allowed(company_id, 'read'));
--- Inclusão só pelas RPCs (security definer, com checagem explícita).
 
 create policy vehicle_financing_history_select on public.vehicle_financing_history
   for select to authenticated
   using (public.vehicle_financing_allowed(company_id, 'read'));
 
--- Sem policies de DELETE: cancelamento por status / deleted_at.
-
 -- ---------------------------------------------------------------------------
--- 13. Grants
+-- 12. Grants: revogar tudo de todos e conceder só o necessário.
 -- ---------------------------------------------------------------------------
-
-revoke all on table public.company_enabled_modules from public, anon, authenticated;
-grant select, insert, update, delete on table public.company_enabled_modules to service_role;
+-- Revoga também de authenticated e service_role: num projeto Supabase,
+-- objetos novos em public podem nascer com ALL para esses papéis (privilégios
+-- padrão). Padrão das migrations 106 e 108.
 
 revoke all on table
+  public.company_enabled_modules,
   public.vehicle_financings,
   public.vehicle_financing_vehicles,
   public.vehicle_financing_installments,
   public.vehicle_financing_payments,
-  public.vehicle_financing_history
-from public, anon;
-
-grant select, insert, update on table
-  public.vehicle_financings,
-  public.vehicle_financing_vehicles,
-  public.vehicle_financing_installments
-to authenticated;
-grant select on table public.vehicle_financing_payments, public.vehicle_financing_history to authenticated;
-
-grant select, insert, update on table
-  public.vehicle_financings,
-  public.vehicle_financing_vehicles,
-  public.vehicle_financing_installments,
-  public.vehicle_financing_payments,
-  public.vehicle_financing_history
-to service_role;
-
-revoke all on table
+  public.vehicle_financing_history,
   public.vehicle_financing_installment_status,
   public.vehicle_financing_balances,
   public.vehicle_financing_monthly_cost
-from public, anon;
+from public, anon, authenticated, service_role;
+
+-- Habilitação: só o service_role (procedimento autorizado) liga e desliga.
+grant select, insert, delete on table public.company_enabled_modules to service_role;
+
+-- Módulo: somente leitura para authenticated (RLS decide as linhas) e para o
+-- service_role (relatórios/rotinas de servidor). Gravação só pelas RPCs.
 grant select on table
+  public.vehicle_financings,
+  public.vehicle_financing_vehicles,
+  public.vehicle_financing_installments,
+  public.vehicle_financing_payments,
+  public.vehicle_financing_history,
   public.vehicle_financing_installment_status,
   public.vehicle_financing_balances,
   public.vehicle_financing_monthly_cost
 to authenticated, service_role;
 
-revoke all on function public.company_module_enabled(uuid, text) from public, anon;
-grant execute on function public.company_module_enabled(uuid, text) to authenticated, service_role;
+revoke all on function
+  public.company_module_enabled(uuid, text),
+  public.vehicle_financing_allowed(uuid, text),
+  public.create_vehicle_financing(jsonb, jsonb, jsonb),
+  public.update_vehicle_financing_details(uuid, jsonb),
+  public.set_vehicle_financing_installment_composition(uuid, numeric, numeric, numeric),
+  public.cancel_vehicle_financing_installment(uuid, text),
+  public.replace_vehicle_financing_links(uuid, date, jsonb),
+  public.cancel_vehicle_financing(uuid, text),
+  public.register_vehicle_financing_payment(uuid, date, numeric, text, numeric, jsonb, text, text, text),
+  public.reverse_vehicle_financing_payment(uuid, text, text, date),
+  public.vehicle_financing_check_parent_company(),
+  public.vehicle_financing_guard_contract(),
+  public.vehicle_financing_guard_link(),
+  public.vehicle_financing_validate_links(),
+  public.vehicle_financing_guard_installment(),
+  public.vehicle_financing_payments_append_only(),
+  public.vehicle_financing_recompute_installment(),
+  public.vehicle_financing_log_history()
+from public, anon, authenticated, service_role;
 
-revoke all on function public.vehicle_financing_allowed(uuid, text) from public, anon;
+-- Usadas nas policies (avaliadas como authenticated).
+grant execute on function public.company_module_enabled(uuid, text) to authenticated, service_role;
 grant execute on function public.vehicle_financing_allowed(uuid, text) to authenticated, service_role;
 
-revoke all on function public.create_vehicle_financing(jsonb, jsonb, jsonb) from public, anon;
+-- RPCs: só usuários logados (exigem auth.uid()).
 grant execute on function public.create_vehicle_financing(jsonb, jsonb, jsonb) to authenticated;
-
-revoke all on function public.register_vehicle_financing_payment(uuid, date, numeric, text, numeric, jsonb, text, text, text)
-  from public, anon;
-grant execute on function public.register_vehicle_financing_payment(uuid, date, numeric, text, numeric, jsonb, text, text, text)
-  to authenticated;
-
-revoke all on function public.reverse_vehicle_financing_payment(uuid, text, text, date) from public, anon;
+grant execute on function public.update_vehicle_financing_details(uuid, jsonb) to authenticated;
+grant execute on function public.set_vehicle_financing_installment_composition(uuid, numeric, numeric, numeric) to authenticated;
+grant execute on function public.cancel_vehicle_financing_installment(uuid, text) to authenticated;
+grant execute on function public.replace_vehicle_financing_links(uuid, date, jsonb) to authenticated;
+grant execute on function public.cancel_vehicle_financing(uuid, text) to authenticated;
+grant execute on function public.register_vehicle_financing_payment(uuid, date, numeric, text, numeric, jsonb, text, text, text) to authenticated;
 grant execute on function public.reverse_vehicle_financing_payment(uuid, text, text, date) to authenticated;
-
--- Funções de trigger: ninguém chama diretamente.
-revoke all on function public.vehicle_financing_check_parent_company() from public, anon, authenticated;
-revoke all on function public.vehicle_financing_validate_links() from public, anon, authenticated;
-revoke all on function public.vehicle_financing_guard_installment() from public, anon, authenticated;
-revoke all on function public.vehicle_financing_payments_append_only() from public, anon, authenticated;
-revoke all on function public.vehicle_financing_recompute_installment() from public, anon, authenticated;
-revoke all on function public.vehicle_financing_log_history() from public, anon, authenticated;
