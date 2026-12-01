@@ -111,12 +111,13 @@ describe('Price: parcela fixa, juros da última absorvem os centavos', () => {
     const cases: [number, number, number, number][] = [
       [5_000_000, 0.0199, 60, 27],
       [12_345_678, 0.0087, 36, Number.NaN],
-      [99_999, 0.03, 7, -3],
+      [99_999, 0.03, 7, 5],
       [1_000_000, 0.012, 1, 0],
-      [3_333_333, 0.0149, 72, 3],
+      [3_333_333, 0.0149, 72, 126],
       [100_001, 0.0001, 12, 1],
-      // Prazo longo: o centavo da parcela arredondada capitaliza em 360 meses.
-      [25_000_000, 0.0099, 360, -835],
+      // Prazo longo: a fração de centavo da parcela arredondada para cima
+      // capitaliza em 360 meses (juros da última R$ 24,61 acima de saldo × taxa).
+      [25_000_000, 0.0099, 360, 2_461],
     ];
     for (const [pv, rate, n, expected] of cases) {
       const payment = computePricePaymentCents({financedCents: pv, ...monthly(rate), installmentCount: n});
@@ -129,10 +130,14 @@ describe('Price: parcela fixa, juros da última absorvem os centavos', () => {
   });
 
   it('se o saldo antes da última passar da parcela contratada, recusa em vez de ultrapassar o valor', () => {
-    // 0,01% a.m. em 360 meses: saldo final R$ 708,34 > parcela R$ 707,05.
-    expect(code(() => buildPriceSchedule({financedCents: 25_000_000, ...monthly(0.0001), installmentCount: 360, firstDueDate: '2026-01-10'}))).toBe(
-      'ROUNDING_DRIFT',
-    );
+    // Parcela calculada (arredondada para cima) R$ 707,06 passa; a contratada
+    // pelo credor 1 centavo abaixo (R$ 707,05) deixa saldo final R$ 708,34.
+    const base = {financedCents: 25_000_000, ...monthly(0.0001), installmentCount: 360, firstDueDate: '2026-01-10'};
+    expect(code(() => buildPriceSchedule(base))).toBe('OK');
+    expect(code(() => buildPriceSchedule({...base, contractedPaymentCents: 70_705}))).toBe('ROUNDING_DRIFT');
+    expect(
+      code(() => buildPriceSchedule({financedCents: 100_001, ...monthly(0.0001), installmentCount: 12, firstDueDate: '2026-01-10', contractedPaymentCents: 8_338})),
+    ).toBe('ROUNDING_DRIFT');
   });
 
   it('usa o valor contratado da parcela (até 1 centavo do cálculo); diferença maior exige o credor', () => {

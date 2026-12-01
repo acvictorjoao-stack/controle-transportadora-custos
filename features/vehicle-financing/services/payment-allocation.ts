@@ -25,7 +25,7 @@ import type {
   PaymentAllocationRule,
   FinancingStatus,
 } from '../types';
-import {assertCents, type Cents} from '../utils/cents';
+import {assertCents, type Cents, MAX_INSTALLMENT_AMOUNT_CENTS} from '../utils/cents';
 
 export interface AllocationInstallment {
   status: InstallmentStatus;
@@ -106,7 +106,10 @@ export function allocatePayment(input: PaymentAllocationInput): PaymentAllocatio
     !Number.isSafeInteger(late) ||
     amount <= 0 ||
     late < 0 ||
-    late > amount
+    late > amount ||
+    // amount e late_charges_amount são numeric(12,2) na migration 115: acima
+    // disso o banco recusaria a gravação; o motor recusa antes (late ≤ amount).
+    amount > MAX_INSTALLMENT_AMOUNT_CENTS
   ) {
     return fail('INVALID_PAYMENT', 'Data, valor do pagamento ou encargos de atraso inválidos');
   }

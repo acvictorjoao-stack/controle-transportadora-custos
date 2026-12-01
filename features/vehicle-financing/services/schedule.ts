@@ -9,24 +9,37 @@
  *   3. Sem os dois: composição desconhecida, só com o valor total (decisão 2:
  *      juros e principal nulos, nenhuma estimativa).
  *
- * Price: parcela fixa igual ao valor contratado (até 1 centavo do cálculo pela
- * taxa). O resíduo de arredondamento acumulado vai para os JUROS da última
- * parcela; a amortização dela zera o saldo, a soma das amortizações é
- * exatamente o valor financiado e nenhuma parcela passa do valor contratado.
- * O resíduo é de centavos em prazos usuais (48–72 meses), mas cresce em prazos
- * longos (ex.: −R$ 8,35 em 360 meses a 0,99%), porque o centavo da parcela
- * arredondada capitaliza; ele fica exposto em `roundingAdjustmentCents`. Se o
- * saldo antes da última parcela passar da parcela contratada, o cálculo é
- * recusado e a composição do credor é exigida.
+ * Price: parcela fixa. Calculada pela taxa, é arredondada PARA CIMA ao
+ * centavo quando o valor exato tem fração; o valor contratado informado pelo
+ * credor prevalece (até 1 centavo do cálculo). O resíduo de arredondamento
+ * acumulado vai para os JUROS da última parcela; a amortização dela zera o
+ * saldo, a soma das amortizações é exatamente o valor financiado e nenhuma
+ * parcela passa do valor contratado. Como a parcela calculada nunca fica abaixo
+ * do valor exato, o saldo cai um pouco mais rápido e o resíduo é em geral
+ * positivo (juros da última um pouco maiores que saldo × taxa); ele cresce em
+ * prazos longos, porque a fração de centavo capitaliza (ex.: +R$ 24,61 em 360
+ * meses a 0,99% sobre R$ 250 mil), e fica exposto em `roundingAdjustmentCents`. Se o saldo antes da última parcela
+ * passar da parcela contratada, o cálculo é recusado e a composição do credor é
+ * exigida.
  * SAC: amortização constante (PV / n); a última amortização absorve os
  * centavos da divisão; juros sobre o saldo.
  *
- * Centavos inteiros, arredondamento meio para cima. Sem I/O: o resultado é
+ * Taxa: DECIMAL mensal (1,5% = 0.015), até 6 casas (numeric(9,6)) e abaixo de
+ * 1 (100% a.m.) — ver MAX_MONTHLY_RATE_EXCLUSIVE. Valores: dentro dos limites
+ * de numeric(14,2) (contrato) e numeric(12,2) (parcela) da migration 115.
+ *
+ * Centavos inteiros; juros arredondados meio para cima. Sem I/O: o resultado é
  * conferido de novo pela RPC create_vehicle_financing.
  */
 
 import type {AmortizationSystem, CompositionSource, ScheduleInstallment} from '../types';
-import {assertCents, type Cents, roundHalfUp} from '../utils/cents';
+import {
+  assertCents,
+  type Cents,
+  MAX_CONTRACT_AMOUNT_CENTS,
+  MAX_INSTALLMENT_AMOUNT_CENTS,
+  roundHalfUp,
+} from '../utils/cents';
 import {addMonthsClamped, assertCivilDate} from '../utils/civil-month';
 
 export type FinancingScheduleErrorCode =
@@ -34,6 +47,9 @@ export type FinancingScheduleErrorCode =
   | 'RATE_REQUIRED'
   | 'RATE_PERIOD_REQUIRED'
   | 'RATE_PERIOD_NOT_MONTHLY'
+  | 'RATE_OUT_OF_RANGE'
+  | 'RATE_PRECISION'
+  | 'AMOUNT_OUT_OF_RANGE'
   | 'NEGATIVE_AMORTIZATION'
   | 'ROUNDING_DRIFT'
   | 'CONTRACTED_PAYMENT_MISMATCH'
@@ -58,8 +74,48 @@ function assertCount(count: number): void {
 }
 
 /**
+ * UNIDADE DA TAXA: o motor recebe a taxa mensal como DECIMAL (1,5% a.m. =
+ * 0.015), nunca como percentual. É a mesma unidade de interest_rate na
+ * migration 115. Para converter um percentual digitado, use
+ * monthlyRateFromPercent — a única conversão de unidade, sempre explícita.
+ *
+ * LIMITE SUPERIOR (exclusivo): 1, isto é, 100% ao mês. Justificativa técnica:
+ * 1. É a fronteira da própria representação decimal: 1 = 100%. Qualquer
+ *    percentual digitado por engano no lugar do decimal a partir de 1%
+ *    (1, 1.5, 2, 2.99…) fica igual ou acima de 1 e é recusado — esse é o erro
+ *    de unidade mais provável, o que motivou o limite.
+ * 2. A taxa 1 significa juros iguais ao saldo inteiro todo mês (a dívida dobra
+ *    a cada mês); um contrato acima disso deixa de ser um financiamento
+ *    amortizável em que juros e amortização se distinguem de forma útil.
+ * 3. Não é um teto legal nem de mercado (não há teto geral para operações de
+ *    instituições financeiras); o limite só separa unidades. Percentuais abaixo
+ *    de 1% digitados no lugar do decimal (ex.: 0.99 querendo dizer 0,99%) NÃO
+ *    são distinguíveis pelo valor: a tela deve sempre coletar percentual e
+ *    converter com monthlyRateFromPercent.
+ */
+export const MAX_MONTHLY_RATE_EXCLUSIVE = 1;
+
+/** Casas decimais da taxa (decimal) aceitas: as de interest_rate numeric(9,6). */
+export const MONTHLY_RATE_DECIMALS = 6;
+const RATE_SCALE = 10 ** MONTHLY_RATE_DECIMALS;
+
+/** Taxa normalizada às 6 casas do banco; recusa precisão maior (evita tela ≠ banco). */
+function normalizeRatePrecision(rate: number): number {
+  const scaled = rate * RATE_SCALE;
+  const rounded = Math.round(scaled);
+  if (Math.abs(scaled - rounded) > 1e-6) {
+    throw new FinancingScheduleError(
+      'RATE_PRECISION',
+      `Taxa com mais de ${MONTHLY_RATE_DECIMALS} casas decimais (o banco guarda numeric(9,6)): ${rate}`,
+    );
+  }
+  return rounded / RATE_SCALE;
+}
+
+/**
  * Única porta de entrada de taxa nos cronogramas calculados. Exige taxa e
- * período e aceita SOMENTE período mensal. Taxa anual pode ser nominal ou
+ * período e aceita SOMENTE período mensal, em decimal, com até 6 casas e
+ * abaixo de MAX_MONTHLY_RATE_EXCLUSIVE. Taxa anual pode ser nominal ou
  * efetiva e taxa diária depende da contagem de dias: convertê-las seria supor
  * o que o contrato não disse. Sem taxa mensal, use a composição do credor.
  */
@@ -79,7 +135,40 @@ export function resolveMonthlyRate(rate: unknown, period: unknown): number {
       `Taxa ${String(period)} não é convertida: informe a taxa MENSAL do contrato ou a composição de cada parcela fornecida pelo credor`,
     );
   }
-  return rate;
+  if (rate >= MAX_MONTHLY_RATE_EXCLUSIVE) {
+    throw new FinancingScheduleError(
+      'RATE_OUT_OF_RANGE',
+      `Taxa mensal ${rate} é 100% a.m. ou mais: o motor recebe DECIMAL (1,5% = 0.015). Se for percentual, use monthlyRateFromPercent`,
+    );
+  }
+  return normalizeRatePrecision(rate);
+}
+
+/**
+ * Conversão explícita de percentual para o decimal do motor: 1.5 (%) → 0.015.
+ * Aceita até 4 casas no percentual (= 6 casas no decimal, como o banco).
+ */
+export function monthlyRateFromPercent(percent: unknown): number {
+  if (typeof percent !== 'number' || !Number.isFinite(percent) || percent < 0) {
+    throw new FinancingScheduleError('INVALID_INPUT', `Percentual inválido: ${String(percent)}`);
+  }
+  const scaled = percent * 10_000;
+  const rounded = Math.round(scaled);
+  if (Math.abs(scaled - rounded) > 1e-6) {
+    throw new FinancingScheduleError('RATE_PRECISION', `Percentual com mais de 4 casas decimais: ${percent}`);
+  }
+  const decimal = rounded / RATE_SCALE;
+  if (decimal >= MAX_MONTHLY_RATE_EXCLUSIVE) {
+    throw new FinancingScheduleError('RATE_OUT_OF_RANGE', `Taxa de ${percent}% a.m. é 100% ou mais`);
+  }
+  return decimal;
+}
+
+function assertAmount(cents: Cents, max: Cents, label: string): void {
+  assertCents(cents);
+  if (cents > max) {
+    throw new FinancingScheduleError('AMOUNT_OUT_OF_RANGE', `${label} acima do limite aceito pelo banco (${max} centavos): ${cents}`);
+  }
 }
 
 /** Vencimentos mensais a partir do primeiro, sempre ancorados no dia original (29–31 vão para o último dia do mês). */
@@ -122,6 +211,7 @@ function validateComputedInput(input: ComputedScheduleInput): ValidatedComputedI
   if (input.financedCents <= 0) {
     throw new FinancingScheduleError('INVALID_INPUT', 'Valor financiado precisa ser positivo');
   }
+  assertAmount(input.financedCents, MAX_CONTRACT_AMOUNT_CENTS, 'Valor financiado');
   assertCount(input.installmentCount);
   if (input.financedCents < input.installmentCount) {
     throw new FinancingScheduleError('INVALID_INPUT', 'Valor financiado menor que 1 centavo por parcela');
@@ -129,6 +219,7 @@ function validateComputedInput(input: ComputedScheduleInput): ValidatedComputedI
   const charges = input.chargesPerInstallmentCents ?? 0;
   assertCents(charges);
   if (charges < 0) throw new FinancingScheduleError('INVALID_INPUT', 'Encargos não podem ser negativos');
+  assertAmount(charges, MAX_INSTALLMENT_AMOUNT_CENTS, 'Encargos por parcela');
   return {
     financedCents: input.financedCents,
     monthlyRate,
@@ -138,16 +229,35 @@ function validateComputedInput(input: ComputedScheduleInput): ValidatedComputedI
   };
 }
 
-/** Parcela Price (sem encargos), arredondada meio para cima. Interno: a taxa já foi validada. */
+/**
+ * Parcela Price (sem encargos) calculada pela taxa, arredondada PARA CIMA ao
+ * centavo quando o valor exato tem fração (aprovado em 2026-12-01). Com a
+ * parcela nunca abaixo do valor exato, o arredondamento da parcela deixa de
+ * empurrar o saldo final acima dela (antes, com meio para cima, isso recusava
+ * contratos comuns); o resíduo vai para os juros da última. A trava
+ * ROUNDING_DRIFT continua valendo para o que sobrar.
+ * Precisão: 1 − (1 + i)^−n é calculado com expm1/log1p, sem o cancelamento de
+ * 1 − pow(...) em taxas mínimas (ex.: 0,0001% a.m.), que deslocava o valor
+ * exato em até 1 centavo nos valores mais altos aceitos pelo banco. A folga
+ * (1e-7 centavo ou 1e-14 relativo, o maior) evita subir um centavo quando o
+ * valor exato é inteiro e só o ponto flutuante o desloca.
+ * Interno: a taxa já foi validada.
+ */
 function pricePayment(financedCents: Cents, monthlyRate: number, count: number): Cents {
   if (monthlyRate === 0) return Math.ceil(financedCents / count);
-  return roundHalfUp((financedCents * monthlyRate) / (1 - Math.pow(1 + monthlyRate, -count)));
+  const discount = -Math.expm1(-count * Math.log1p(monthlyRate));
+  const exact = (financedCents * monthlyRate) / discount;
+  return Math.ceil(exact - Math.max(1e-7, exact * 1e-14));
 }
 
 /** Valor da parcela Price (sem encargos) para um contrato com taxa MENSAL. */
 export function computePricePaymentCents(input: Omit<ComputedScheduleInput, 'firstDueDate' | 'chargesPerInstallmentCents'>): Cents {
   const monthlyRate = resolveMonthlyRate(input.rate, input.ratePeriod);
   assertCents(input.financedCents);
+  if (input.financedCents <= 0) {
+    throw new FinancingScheduleError('INVALID_INPUT', 'Valor financiado precisa ser positivo');
+  }
+  assertAmount(input.financedCents, MAX_CONTRACT_AMOUNT_CENTS, 'Valor financiado');
   assertCount(input.installmentCount);
   return pricePayment(input.financedCents, monthlyRate, input.installmentCount);
 }
@@ -167,7 +277,7 @@ export function buildPriceSchedule(input: ComputedScheduleInput): ScheduleInstal
   const computedPayment = pricePayment(v.financedCents, v.monthlyRate, v.installmentCount);
   let payment = computedPayment;
   if (input.contractedPaymentCents !== undefined) {
-    assertCents(input.contractedPaymentCents);
+    assertAmount(input.contractedPaymentCents, MAX_INSTALLMENT_AMOUNT_CENTS, 'Parcela contratada');
     if (Math.abs(input.contractedPaymentCents - computedPayment) > 1) {
       throw new FinancingScheduleError(
         'CONTRACTED_PAYMENT_MISMATCH',
@@ -177,6 +287,8 @@ export function buildPriceSchedule(input: ComputedScheduleInput): ScheduleInstal
     payment = input.contractedPaymentCents;
   }
 
+  assertAmount(payment + v.charges, MAX_INSTALLMENT_AMOUNT_CENTS, 'Valor da parcela');
+
   let balance = v.financedCents;
   return v.dueDates.map((dueDate, index) => {
     const isLast = index === v.installmentCount - 1;
@@ -184,8 +296,16 @@ export function buildPriceSchedule(input: ComputedScheduleInput): ScheduleInstal
 
     if (!isLast) {
       const principal = payment - periodInterest;
-      if (principal <= 0 || principal >= balance) {
-        throw new FinancingScheduleError('NEGATIVE_AMORTIZATION', `Parcela ${index + 1}: amortização fora do saldo`);
+      if (principal <= 0) {
+        throw new FinancingScheduleError('NEGATIVE_AMORTIZATION', `Parcela ${index + 1}: os juros consomem a parcela inteira (amortização ${principal})`);
+      }
+      if (principal >= balance) {
+        // A fração de centavo da parcela, capitalizada em prazo longo, quitaria
+        // o saldo antes da última parcela: o cálculo não reproduz o contrato.
+        throw new FinancingScheduleError(
+          'ROUNDING_DRIFT',
+          `Parcela ${index + 1}: o arredondamento acumulado quitaria o saldo antes da última parcela: use a composição do credor`,
+        );
       }
       balance -= principal;
       return row(index + 1, dueDate, principal, periodInterest, v.charges, 'computed_price');
@@ -227,13 +347,15 @@ export function buildSacSchedule(input: ComputedScheduleInput): ScheduleInstallm
   const amortization = Math.floor(v.financedCents / v.installmentCount);
 
   let balance = v.financedCents;
-  return v.dueDates.map((dueDate, index) => {
+  const rows = v.dueDates.map((dueDate, index) => {
     const isLast = index === v.installmentCount - 1;
     const interest = roundHalfUp(balance * v.monthlyRate);
     const principal = isLast ? balance : amortization;
     balance -= principal;
     return row(index + 1, dueDate, principal, interest, v.charges, 'computed_sac');
   });
+  for (const r of rows) assertAmount(r.totalCents, MAX_INSTALLMENT_AMOUNT_CENTS, `Parcela ${r.number}`);
+  return rows;
 }
 
 /** Composição desconhecida: só o total da parcela, sem juros nem principal. */
@@ -246,6 +368,7 @@ export function buildUnknownCompositionSchedule(input: {
   if (input.installmentCents <= 0) {
     throw new FinancingScheduleError('INVALID_INPUT', 'Valor da parcela precisa ser positivo');
   }
+  assertAmount(input.installmentCents, MAX_INSTALLMENT_AMOUNT_CENTS, 'Valor da parcela');
   return buildDueDates(input.firstDueDate, input.installmentCount).map((dueDate, index) => ({
     number: index + 1,
     dueDate,
@@ -287,6 +410,7 @@ export function buildCreditorSchedule(rows: readonly CreditorInstallmentInput[])
         `Parcela ${r.number}: principal + juros + encargos diferente do total informado pelo credor`,
       );
     }
+    assertAmount(r.totalCents, MAX_INSTALLMENT_AMOUNT_CENTS, `Parcela ${r.number} do credor`);
     return {
       number: r.number,
       dueDate: r.dueDate,
@@ -378,7 +502,8 @@ export type ScheduleIssueCode =
   | 'UNKNOWN_WITH_VALUES'
   | 'KNOWN_WITHOUT_VALUES'
   | 'TOTAL_MISMATCH'
-  | 'NON_POSITIVE_TOTAL';
+  | 'NON_POSITIVE_TOTAL'
+  | 'AMOUNT_OUT_OF_RANGE';
 
 export interface ScheduleIssue {
   code: ScheduleIssueCode;
@@ -408,6 +533,9 @@ export function validateSchedule(
     }
     if (r.totalCents <= 0) {
       issues.push({code: 'NON_POSITIVE_TOTAL', number: r.number, message: 'Total da parcela precisa ser positivo'});
+    }
+    if ([r.totalCents, r.principalCents ?? 0, r.interestCents ?? 0, r.chargesCents].some((v) => v > MAX_INSTALLMENT_AMOUNT_CENTS)) {
+      issues.push({code: 'AMOUNT_OUT_OF_RANGE', number: r.number, message: 'Valor acima do limite de numeric(12,2) do banco'});
     }
     if (r.compositionSource === 'unknown') {
       if (r.principalCents !== null || r.interestCents !== null) {

@@ -42,6 +42,25 @@ export function toCents(value: number | string): Cents {
   return rounded === 0 ? 0 : rounded;
 }
 
+/**
+ * Limites das colunas da migration 115, em centavos (todos abaixo de
+ * Number.MAX_SAFE_INTEGER, então a aritmética em inteiros é exata):
+ * - numeric(14,2): financed_amount, down_payment → até 999.999.999.999,99;
+ * - numeric(12,2): installment_amount, principal/interest/charges/total da
+ *   parcela, valores pagos e pagamentos → até 9.999.999.999,99.
+ * Valor acima disso seria recusado pelo banco na gravação; o motor recusa antes.
+ */
+export const MAX_CONTRACT_AMOUNT_CENTS: Cents = 99_999_999_999_999;
+export const MAX_INSTALLMENT_AMOUNT_CENTS: Cents = 999_999_999_999;
+
+/** Confere centavos inteiros, não negativos e dentro do limite da coluna. */
+export function assertCentsInRange(cents: Cents, max: Cents, label: string): void {
+  assertCents(cents);
+  if (cents < 0 || cents > max) {
+    throw new FinancingMoneyError(`${label} fora do limite aceito pelo banco (0 a ${max} centavos): ${cents}`);
+  }
+}
+
 /** Centavos -> reais (número), para enviar ao banco/RPC. */
 export function fromCents(cents: Cents): number {
   assertCents(cents);
