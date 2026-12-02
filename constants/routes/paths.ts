@@ -58,6 +58,7 @@ export const ROUTES = {
   financiamentosContratos: '/financeiro/financiamentos/contratos',
   financiamentosContratoDetail: (id: string) => `/financeiro/financiamentos/contratos/${id}`,
   financiamentosParcelas: '/financeiro/financiamentos/parcelas',
+  financiamentosCustoPorVeiculo: '/financeiro/financiamentos/custo-por-veiculo',
 
   // Manutenção
   manutencoes: '/manutencoes',

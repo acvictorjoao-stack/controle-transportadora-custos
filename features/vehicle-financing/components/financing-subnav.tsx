@@ -10,6 +10,7 @@ const ITEMS = [
   {href: ROUTES.financiamentos, label: 'Visão geral', exact: true},
   {href: ROUTES.financiamentosContratos, label: 'Contratos', exact: false},
   {href: ROUTES.financiamentosParcelas, label: 'Parcelas', exact: false},
+  {href: ROUTES.financiamentosCustoPorVeiculo, label: 'Custo por veículo', exact: false},
 ] as const;
 
 /** Navegação entre as telas do módulo; rola na horizontal em telas estreitas. */
