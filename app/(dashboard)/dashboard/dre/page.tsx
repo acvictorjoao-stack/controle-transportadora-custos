@@ -25,6 +25,14 @@ import {
   getServerSupabaseClient,
 } from '@/lib/auth/company';
 import {ROUTES} from '@/constants/routes/paths';
+import {
+  DreFinancingPanel,
+  DreFinancingResultLines,
+  type DreFinancingState,
+} from '@/features/vehicle-financing/components/dre-financing';
+import {getDreFinancing} from '@/features/vehicle-financing/queries/financing-dre-queries';
+import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
+import {todayCivilDate} from '@/lib/formatting/date';
 
 interface DashboardDrePageProps {
   searchParams: Promise<{
@@ -47,12 +55,16 @@ async function DreViewWithFilters({
   dreData,
   dreByRoute,
   dreError,
+  resultSupplement,
+  afterSummary,
 }: {
   companyId: string;
   dreFilters: OperationalDreFilters;
   dreData: OperationalDreData;
   dreByRoute: OperationalDreByRouteData;
   dreError: string | null;
+  resultSupplement: React.ReactNode;
+  afterSummary: React.ReactNode;
 }) {
   const supabase = await getServerSupabaseClient();
   let dreFilterOptions: OperationalDreFilterOptions =
@@ -71,6 +83,8 @@ async function DreViewWithFilters({
       filterOptions={dreFilterOptions}
       initialFilters={dreFilters}
       error={dreError}
+      resultSupplement={resultSupplement}
+      afterSummary={afterSummary}
     />
   );
 }
@@ -116,6 +130,27 @@ export default async function DashboardDrePage({
       err instanceof Error ? err.message : 'Erro ao carregar a DRE Operacional.';
   }
 
+  // Financiamentos (etapa 7): linhas abaixo do Lucro Operacional, só com o
+  // módulo habilitado, financiamentos:read e contratos. O DRE acima não é
+  // recalculado; sem isso, a tela fica exatamente como hoje.
+  let financingState: DreFinancingState = {kind: 'none'};
+  const financing = dreError ? null : await getFinancingReadContext(supabase, companyId);
+  if (financing?.canRead) {
+    try {
+      financingState = await getDreFinancing(supabase, companyId, dreFilters, todayCivilDate());
+    } catch {
+      financingState = {kind: 'error'};
+    }
+  }
+  const resultSupplement =
+    financingState.kind === 'none' ? null : (
+      <DreFinancingResultLines
+        state={financingState}
+        operatingProfit={dreData.costsOnlyMode ? null : (dreData.result.operatingProfit ?? null)}
+      />
+    );
+  const afterSummary = financingState.kind === 'ok' ? <DreFinancingPanel state={financingState} /> : null;
+
   return (
     <PageTemplate
       title="DRE Operacional"
@@ -133,6 +168,8 @@ export default async function DashboardDrePage({
             filterOptions={EMPTY_OPERATIONAL_DRE_FILTER_OPTIONS}
             initialFilters={dreFilters}
             error={dreError}
+            resultSupplement={resultSupplement}
+            afterSummary={afterSummary}
           />
         }
       >
@@ -142,6 +179,8 @@ export default async function DashboardDrePage({
           dreData={dreData}
           dreByRoute={dreByRoute}
           dreError={dreError}
+          resultSupplement={resultSupplement}
+          afterSummary={afterSummary}
         />
       </Suspense>
     </PageTemplate>
