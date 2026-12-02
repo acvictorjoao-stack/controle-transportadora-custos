@@ -15,6 +15,7 @@ import {zodFieldErrors} from '@/lib/validators/zod-field-errors';
 
 import type {FinancingAction} from '../constants';
 import {buildContractDraft, sumSharePercent, toCreatePayload} from '../model/contract-draft';
+import {validateCreditorAllocation} from '../model/payment-preview';
 import {isReceiptPathFor} from '../model/receipt-path';
 import {mapFinancingRpcError} from '../model/rpc-errors';
 import {getFinancingAccess} from '../server/access';
@@ -242,6 +243,8 @@ export async function registerPaymentAction(
     return {success: false, error: 'Comprovante inválido para esta parcela.'};
   }
   const allocation = data.creditorAllocation;
+  const allocationError = validateCreditorAllocation(allocation, data.amountCents, data.lateChargesCents);
+  if (allocationError) return {success: false, error: allocationError};
   const {data: payment, error} = await resolved.access.supabase.rpc('register_vehicle_financing_payment', {
     p_installment_id: installmentId,
     p_payment_date: data.paymentDate,

@@ -7,18 +7,29 @@
 
 import type {SupabaseClient} from '@supabase/supabase-js';
 
-import {getCompanyAccessContext, getCurrentCompanyId, getServerSupabaseClient} from '@/lib/auth/company';
+import {
+  getCompanyAccessContext,
+  getCurrentCompanyId,
+  getServerSupabaseClient,
+  hasCompanyPermission,
+} from '@/lib/auth/company';
 
-import {type FinancingAction, VEHICLE_FINANCING_MODULE_CODE} from '../constants';
+import {type FinancingAction, RECEIPT_READ_PERMISSION, VEHICLE_FINANCING_MODULE_CODE} from '../constants';
 
 export interface FinancingAccess {
   supabase: SupabaseClient;
   companyId: string;
   moduleEnabled: boolean;
   can: Record<FinancingAction, boolean>;
+  /**
+   * Pode abrir comprovantes do bucket financial-files: mesma regra da policy
+   * de leitura (has_company_permission(empresa, 'financeiro:read'), migration 097).
+   */
+  canReadReceipts: boolean;
 }
 
 const ACTIONS: FinancingAction[] = ['read', 'create', 'update', 'delete'];
+const NONE: Record<FinancingAction, boolean> = {read: false, create: false, update: false, delete: false};
 
 export async function isFinancingModuleEnabled(supabase: SupabaseClient, companyId: string): Promise<boolean> {
   const {data, error} = await supabase.rpc('company_module_enabled', {
@@ -49,9 +60,12 @@ export async function getFinancingAccess(): Promise<FinancingAccess | null> {
 
   const moduleEnabled = await isFinancingModuleEnabled(supabase, companyId);
   if (!moduleEnabled) {
-    return {supabase, companyId, moduleEnabled, can: {read: false, create: false, update: false, delete: false}};
+    return {supabase, companyId, moduleEnabled, can: {...NONE}, canReadReceipts: false};
   }
-  const results = await Promise.all(ACTIONS.map((action) => financingAllowed(supabase, companyId, action)));
+  const [results, canReadReceipts] = await Promise.all([
+    Promise.all(ACTIONS.map((action) => financingAllowed(supabase, companyId, action))),
+    hasCompanyPermission(supabase, companyId, RECEIPT_READ_PERMISSION),
+  ]);
   const can = Object.fromEntries(ACTIONS.map((action, k) => [action, results[k]!])) as Record<FinancingAction, boolean>;
-  return {supabase, companyId, moduleEnabled, can};
+  return {supabase, companyId, moduleEnabled, can, canReadReceipts};
 }

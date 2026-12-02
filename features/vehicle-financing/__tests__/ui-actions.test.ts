@@ -144,6 +144,18 @@ describe('pagamento, estorno e composição', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('M1: discriminação do credor zerada ou acima do líquido é recusada no servidor, antes da RPC', async () => {
+    const zero = {...payment, creditorAllocation: {interestCents: 0, principalCents: 0, chargesCents: 0}};
+    expect(await registerPaymentAction(INST, FIN, zero)).toMatchObject({success: false, error: expect.stringMatching(/zerados/)});
+    const over = {...payment, lateChargesCents: 1_000, creditorAllocation: {interestCents: 0, principalCents: 352_000, chargesCents: 0}};
+    expect(await registerPaymentAction(INST, FIN, over)).toMatchObject({success: false, error: expect.stringMatching(/valor líquido/)});
+    expect(rpc).not.toHaveBeenCalled();
+    rpc.mockResolvedValue({data: {id: 'pay-2'}, error: null});
+    const valid = {...payment, creditorAllocation: {interestCents: 180_000, principalCents: 172_500, chargesCents: 0}};
+    expect((await registerPaymentAction(INST, FIN, valid)).success).toBe(true);
+    expect(rpc.mock.calls[0]![1].p_creditor_allocation).toEqual({interest: 1_800, principal: 1_725, charges: 0});
+  });
+
   it('estorno exige motivo e usa a RPC de estorno', async () => {
     expect((await reversePaymentAction('dddddddd-dddd-4ddd-8ddd-dddddddddddd', FIN, {idempotencyKey: 'key-0000-0002', reason: ' ', reversalDate: '2026-01-11'})).success).toBe(false);
     rpc.mockResolvedValue({data: {id: 'rev-1'}, error: null});

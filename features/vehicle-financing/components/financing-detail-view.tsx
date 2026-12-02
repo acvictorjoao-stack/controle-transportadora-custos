@@ -1,6 +1,6 @@
 'use client';
 
-import {ArrowLeft, Ban, CheckCircle2, FileText, ListChecks, Pencil, RotateCcw, Truck, XCircle} from 'lucide-react';
+import {ArrowLeft, Ban, CheckCircle2, FileText, ListChecks, Lock, Pencil, RotateCcw, Truck, XCircle} from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 
@@ -29,6 +29,7 @@ import {
   HISTORY_ACTION_LABELS,
   HISTORY_ENTITY_LABELS,
   PAYMENT_METHOD_LABELS,
+  receiptAccess,
 } from '../constants';
 import {formatCents, formatMonthlyRate, formatShare} from '../model/format';
 import {sumMonthTotals, totalsByMonth} from '../model/monthly-totals';
@@ -62,6 +63,8 @@ export interface FinancingDetailViewProps {
   detail: FinancingDetail;
   can: Record<FinancingAction, boolean>;
   companyId: string;
+  /** Pode abrir comprovantes (financeiro:read, policy de leitura da 097). */
+  canReadReceipts: boolean;
   vehicles: VehicleSelectOption[];
   suppliers: SupplierSelectOption[];
 }
@@ -70,7 +73,32 @@ function receiptHref(path: string): string {
   return `${STORAGE_FILE_ROUTE}/${FINANCIAL_STORAGE_BUCKET}/${path}`;
 }
 
-export function FinancingDetailView({detail, can, companyId, vehicles, suppliers}: FinancingDetailViewProps) {
+const RECEIPT_DENIED_MESSAGE =
+  'Você não tem permissão para abrir comprovantes. Abrir arquivos financeiros exige a permissão de leitura do Financeiro.';
+
+function ReceiptCell({path, canRead}: {path: string | null; canRead: boolean}) {
+  const access = receiptAccess(path, canRead);
+  if (access === 'none') return <>—</>;
+  if (access === 'denied') {
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" title={RECEIPT_DENIED_MESSAGE}>
+        <Lock className="size-3.5 shrink-0" aria-hidden />
+        <span>
+          Anexado
+          <span className="block">sem permissão para abrir</span>
+        </span>
+        <span className="sr-only">{RECEIPT_DENIED_MESSAGE}</span>
+      </span>
+    );
+  }
+  return (
+    <a href={receiptHref(path!)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+      <FileText className="size-4" /> Abrir
+    </a>
+  );
+}
+
+export function FinancingDetailView({detail, can, companyId, canReadReceipts, vehicles, suppliers}: FinancingDetailViewProps) {
   const {contract, balance} = detail;
   const [tab, setTab] = React.useState<TabId>('resumo');
   const [editOpen, setEditOpen] = React.useState(false);
@@ -235,14 +263,7 @@ export function FinancingDetailView({detail, can, companyId, vehicles, suppliers
     {
       id: 'receipt',
       header: 'Comprovante',
-      cell: (p: FinancingPaymentView) =>
-        p.receiptPath ? (
-          <a href={receiptHref(p.receiptPath)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
-            <FileText className="size-4" /> Abrir
-          </a>
-        ) : (
-          '—'
-        ),
+      cell: (p: FinancingPaymentView) => <ReceiptCell path={p.receiptPath} canRead={canReadReceipts} />,
     },
     {
       id: 'reason',

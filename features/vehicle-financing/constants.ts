@@ -111,6 +111,21 @@ export const INSTALLMENT_TAB_LABELS: Record<InstallmentTab, string> = {
   todas: 'Todas',
 };
 
+/**
+ * Permissão exigida para ABRIR comprovantes: a policy financial_files_select
+ * (migration 097) libera a leitura do bucket financial-files só com
+ * financeiro:read. Sem ela, a tela não mostra o link.
+ */
+export const RECEIPT_READ_PERMISSION = 'financeiro:read';
+
+export type ReceiptAccess = 'none' | 'link' | 'denied';
+
+/** Link do comprovante: só para quem a policy deixa ler. */
+export function receiptAccess(receiptPath: string | null, canReadReceipts: boolean): ReceiptAccess {
+  if (!receiptPath) return 'none';
+  return canReadReceipts ? 'link' : 'denied';
+}
+
 /** Prefixo do arquivo de comprovante no bucket financial-files. */
 export const RECEIPT_FILE_PREFIX = 'vehicle-financing-receipt';
 

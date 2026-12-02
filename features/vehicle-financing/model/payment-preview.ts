@@ -33,7 +33,40 @@ const MESSAGES: Record<string, string> = {
     'O contrato define a ordem de aplicação em cláusula: informe a aplicação conforme ela (discriminação).',
 };
 
+const BRL = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+
+/**
+ * Discriminação do credor: a interface e a action exigem que ela aplique algum
+ * valor (todos zerados gravariam o pagamento inteiro como "sem aplicação" e o
+ * saldo devedor não cairia) e que a soma não passe do valor líquido pago
+ * (pago − multa/mora), como a RPC. Soma menor que o líquido continua aceita:
+ * a diferença fica sem aplicação definida, regra aprovada na decisão 4.
+ * null = válida (ou sem discriminação).
+ */
+export function validateCreditorAllocation(
+  allocation: {interestCents: Cents; principalCents: Cents; chargesCents: Cents} | null,
+  amountCents: Cents,
+  lateChargesCents: Cents,
+): string | null {
+  if (!allocation) return null;
+  const parts = [allocation.interestCents, allocation.principalCents, allocation.chargesCents];
+  if (parts.some((v) => !Number.isSafeInteger(v) || v < 0)) {
+    return 'Valores da discriminação do credor inválidos.';
+  }
+  const sum = parts.reduce((total, v) => total + v, 0);
+  if (sum === 0) {
+    return 'Com a aplicação discriminada pelo credor, informe juros, principal ou encargos: todos zerados não são aceitos.';
+  }
+  const net = amountCents - lateChargesCents;
+  if (sum > net) {
+    return `A soma de juros, principal e encargos (${BRL.format(sum / 100)}) passa do valor líquido pago (${BRL.format(net / 100)}, sem multa e mora).`;
+  }
+  return null;
+}
+
 export function previewPayment(input: PaymentPreviewInput): PaymentPreview {
+  const invalid = validateCreditorAllocation(input.creditorAllocation, input.amountCents, input.lateChargesCents);
+  if (invalid) return {ok: false, message: invalid};
   const result = allocatePayment({
     installment: input.installment,
     contract: {

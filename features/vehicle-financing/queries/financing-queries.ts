@@ -46,6 +46,9 @@ const LINK_COLUMNS = 'id, financing_id, vehicle_id, share_percent, start_date, e
 
 const PAGE = 1000;
 
+/** Lista de parcelas: view da 115 sem contratos removidos (deleted_at). */
+export const INSTALLMENT_LIST_SOURCE = 'vehicle_financing_installment_status';
+
 function fail(context: string, error: {message?: string} | null): never {
   throw new Error(`${context}: ${error?.message ?? 'erro desconhecido'}`);
 }
@@ -298,8 +301,11 @@ export async function listInstallments(
   const page = Math.max(1, Math.floor(options.page) || 1);
   const from = (page - 1) * pageSize;
 
+  // A view da migration 115 já exclui parcelas de contratos removidos
+  // (deleted_at) e é security_invoker (vale a RLS de quem consulta). Linhas e
+  // total vêm da MESMA consulta, então a paginação conta só o que é exibido.
   let query = supabase
-    .from('vehicle_financing_installments')
+    .from(INSTALLMENT_LIST_SOURCE)
     .select(INSTALLMENT_COLUMNS, {count: 'exact'})
     .eq('company_id', companyId);
   if (options.financingId) query = query.eq('financing_id', options.financingId);
@@ -326,7 +332,12 @@ export async function listInstallments(
   const installmentIds = rows.map((r) => r.id);
   const [contractsResult, links, paymentsResult] = await Promise.all([
     financingIds.length
-      ? supabase.from('vehicle_financings').select(FINANCING_COLUMNS).eq('company_id', companyId).in('id', financingIds)
+      ? supabase
+          .from('vehicle_financings')
+          .select(FINANCING_COLUMNS)
+          .eq('company_id', companyId)
+          .is('deleted_at', null)
+          .in('id', financingIds)
       : Promise.resolve({data: [], error: null}),
     financingIds.length ? readLinks(supabase, companyId) : Promise.resolve([] as LinkRowWithFinancing[]),
     installmentIds.length
@@ -341,10 +352,15 @@ export async function listInstallments(
   const payments = mapPayments((paymentsResult.data ?? []) as PaymentRow[], new Map(rows.map((r) => [r.id, r.number])));
 
   const items: InstallmentListItem[] = [];
+  let vanished = 0;
   for (const row of rows) {
     const contract = contracts.get(row.financing_id);
-    // Contrato excluído (deleted_at) não aparece, como nas views.
-    if (!contract) continue;
+    // A view já filtrou contratos removidos; só falta o contrato se ele for
+    // removido entre as duas leituras — a linha sai e o total acompanha.
+    if (!contract) {
+      vanished += 1;
+      continue;
+    }
     items.push({
       ...mapInstallmentRow(row, today, payments),
       financingId: contract.id,
@@ -357,7 +373,7 @@ export async function listInstallments(
     });
   }
 
-  const total = count ?? items.length;
+  const total = Math.max(0, (count ?? rows.length) - vanished);
   return {items, total, page, pageSize, totalPages: Math.max(1, Math.ceil(total / pageSize))};
 }
 

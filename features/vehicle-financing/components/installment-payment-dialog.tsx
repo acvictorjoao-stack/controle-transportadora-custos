@@ -1,6 +1,6 @@
 'use client';
 
-import {Loader2, Paperclip, Save} from 'lucide-react';
+import {AlertTriangle, Loader2, Paperclip, Save} from 'lucide-react';
 import {useRouter} from 'next/navigation';
 import * as React from 'react';
 
@@ -289,6 +289,19 @@ function PaymentForm({
             <Row label="Sem aplicação definida" value={preview.allocation.unappliedCents} />
             <Row label="Fica em aberto na parcela" value={preview.allocation.remainingCents} />
           </dl>
+        )}
+        {preview?.ok && preview.allocation.unappliedCents > 0 && (
+          <Alert variant="warning" className="mt-3">
+            <AlertTriangle />
+            <AlertDescription>
+              <strong>{formatCents(preview.allocation.unappliedCents)} ficarão sem aplicação definida</strong>: o valor conta
+              como pago na parcela, mas não abate juros, principal nem encargos, e o saldo devedor não diminui por ele.
+              {preview.allocation.source === 'legal_default' &&
+                ' Encargos não têm prioridade presumida: para aplicá-los, informe a discriminação do credor.'}
+              {preview.allocation.source === 'creditor_statement' &&
+                ' Confira se a discriminação do credor soma o valor líquido pago.'}
+            </AlertDescription>
+          </Alert>
         )}
       </div>
 

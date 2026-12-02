@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export default async function FinanciamentoContratoPage({params}: PageProps) {
   const page = await requireFinancingPage();
   if (page.kind === 'unavailable') return <FinancingModuleUnavailable />;
-  const {supabase, companyId, can} = page.access;
+  const {supabase, companyId, can, canReadReceipts} = page.access;
 
   const {id} = await params;
   if (!UUID.test(id)) notFound();
@@ -29,5 +29,14 @@ export default async function FinanciamentoContratoPage({params}: PageProps) {
   ]);
   if (!detail) notFound();
 
-  return <FinancingDetailView detail={detail} can={can} companyId={companyId} vehicles={vehicles} suppliers={suppliers} />;
+  return (
+    <FinancingDetailView
+      detail={detail}
+      can={can}
+      companyId={companyId}
+      canReadReceipts={canReadReceipts}
+      vehicles={vehicles}
+      suppliers={suppliers}
+    />
+  );
 }
