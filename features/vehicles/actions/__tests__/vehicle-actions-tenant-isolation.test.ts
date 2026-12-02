@@ -140,3 +140,19 @@ describe('sem sessão', () => {
     expect(vehicle(VEHICLE_A)).toMatchObject({asset_status: 'active', deleted_at: null});
   });
 });
+
+describe('exclusão com o módulo de financiamentos (etapa 5)', () => {
+  it('checagem que falha bloqueia a exclusão (fail-closed)', async () => {
+    signInAs(ADMIN_A);
+    const original = client.rpc.bind(client);
+    client.rpc = (async (fn: string, args?: Record<string, unknown>) =>
+      fn === 'company_module_enabled'
+        ? {data: null, error: {code: '57014', message: 'timeout'}}
+        : original(fn, args)) as typeof client.rpc;
+
+    const result = await deleteVehicleAction(VEHICLE_A);
+
+    expect(result.success).toBe(false);
+    expect(vehicle(VEHICLE_A).deleted_at).toBeNull();
+  });
+});

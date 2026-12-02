@@ -10,12 +10,14 @@ import type {
   FinancialListFilters,
 } from '@/features/financial/types';
 import {mapDatabaseError} from '@/features/master/companies/utils/database-error';
-import {fetchAllPagedRows} from '@/lib/supabase/fetch-all-pages';
+import {fetchAllPagedRows, type PagedFetchResult} from '@/lib/supabase/fetch-all-pages';
 
 import {CASH_FLOW_PAGE_SIZE, CASH_FLOW_SOURCE_MODULES} from '../constants';
 import type {
+  CashFlowExternalSource,
   CashFlowLine,
   CashFlowListFilters,
+  CashFlowQueryOptions,
   CashFlowSummary,
   PaginatedCashFlow,
 } from '../types';
@@ -23,22 +25,33 @@ import {
   getCashFlowSignedLineAmount,
   getCashFlowType,
   mapCashFlowLine,
+  mapExternalCashFlowLine,
 } from '../utils/cash-flow-mappers';
 
 type CashFlowLineRow = {
   line_id: string;
-  financial_entry_id: string;
+  /** Nulo nas linhas de origem externa (sem lançamento em financial_entries). */
+  financial_entry_id: string | null;
+  company_id?: string;
   entry_type: FinancialEntryType;
   line_status: FinancialEntryStatus;
   source_module: string | null;
   movement_date: string;
   line_amount: number;
+  description?: string | null;
+  supplier?: string | null;
+  client?: string | null;
+  due_date?: string | null;
 };
 
 const CASH_FLOW_VIEW = 'financial_cash_flow_lines';
 
 const LINE_COLUMNS =
   'line_id, financial_entry_id, entry_type, line_status, source_module, movement_date, line_amount';
+
+/** Colunas extras só quando há origem externa (montam a linha sem lançamento). */
+const EXTERNAL_LINE_COLUMNS =
+  'line_id, financial_entry_id, entry_type, line_status, source_module, movement_date, line_amount, company_id, description, supplier, client, due_date';
 
 function sanitizeSearchTerm(value: string): string {
   return value.replace(/[%(),]/g, '').trim();
@@ -52,21 +65,31 @@ function postgrestError(error: {message: string; code?: string}): Error {
   return new Error(mapDatabaseError(error));
 }
 
-function resolveListFilters(filters: CashFlowListFilters = {}): FinancialListFilters {
+function resolveListFilters(
+  filters: CashFlowListFilters = {},
+  externalSources: readonly CashFlowExternalSource[] = [],
+): FinancialListFilters {
   const financialFilters: FinancialListFilters = {
-    sourceModules: [...CASH_FLOW_SOURCE_MODULES],
+    sourceModules: [
+      ...CASH_FLOW_SOURCE_MODULES,
+      ...externalSources.map((source) => source.sourceModule),
+    ],
     dateFrom: filters.dateFrom,
     dateTo: filters.dateTo,
   };
 
-  if (filters.cashFlowType === 'recebimento') {
-    financialFilters.sourceModule = ACCOUNTS_RECEIVABLE_SOURCE_MODULE;
-    financialFilters.sourceModules = undefined;
-    financialFilters.entryType = 'revenue';
-  } else if (filters.cashFlowType === 'pagamento') {
-    financialFilters.sourceModule = ACCOUNTS_PAYABLE_SOURCE_MODULE;
-    financialFilters.sourceModules = undefined;
-    financialFilters.entryType = 'expense';
+  if (filters.cashFlowType === 'recebimento' || filters.cashFlowType === 'pagamento') {
+    const base =
+      filters.cashFlowType === 'recebimento'
+        ? ACCOUNTS_RECEIVABLE_SOURCE_MODULE
+        : ACCOUNTS_PAYABLE_SOURCE_MODULE;
+    const extra = externalSources
+      .filter((source) => source.cashFlowType === filters.cashFlowType)
+      .map((source) => source.sourceModule);
+    // Sem origem externa do tipo: exatamente o filtro de sempre (eq).
+    financialFilters.sourceModule = extra.length ? undefined : base;
+    financialFilters.sourceModules = extra.length ? [base, ...extra] : undefined;
+    financialFilters.entryType = filters.cashFlowType === 'recebimento' ? 'revenue' : 'expense';
   }
 
   if (filters.entryStatus === 'pending') {
@@ -120,7 +143,9 @@ async function excludeAdvanceConsumption(
   if (reversalError) throw postgrestError(reversalError);
   for (const row of reversals ?? []) excluded.add(row.id as string);
 
-  return rows.filter((row) => !excluded.has(row.financial_entry_id));
+  return rows.filter(
+    (row) => row.financial_entry_id === null || !excluded.has(row.financial_entry_id),
+  );
 }
 
 async function fetchLineRows(
@@ -128,15 +153,17 @@ async function fetchLineRows(
   companyId: string,
   filters: CashFlowListFilters,
   search: string | undefined,
+  externalSources: readonly CashFlowExternalSource[] = [],
 ): Promise<CashFlowLineRow[]> {
-  const resolved = resolveListFilters(filters);
+  const resolved = resolveListFilters(filters, externalSources);
   const term = sanitizeSearchTerm(search ?? '');
+  const columns: string = externalSources.length ? EXTERNAL_LINE_COLUMNS : LINE_COLUMNS;
 
   const rows = await fetchAllPagedRows<CashFlowLineRow>(
     async (from, to) => {
       let query = supabase
         .from(CASH_FLOW_VIEW)
-        .select(LINE_COLUMNS, {count: 'exact'})
+        .select(columns, {count: 'exact'})
         .eq('company_id', companyId)
         .is('deleted_at', null);
 
@@ -163,10 +190,12 @@ async function fetchLineRows(
         );
       }
 
-      return query
+      // Colunas escolhidas em tempo de execução: o parser de tipos do
+      // PostgREST não infere a linha, então o formato é declarado aqui.
+      return (await query
         .order('movement_date', {ascending: false})
         .order('line_id', {ascending: false})
-        .range(from, to);
+        .range(from, to)) as unknown as PagedFetchResult<CashFlowLineRow>;
     },
     {mapError: postgrestError},
   );
@@ -177,13 +206,14 @@ async function fetchLineRows(
 export async function getCashFlowSummary(
   supabase: SupabaseClient,
   companyId: string,
-  options?: {dateFrom?: string; dateTo?: string},
+  options?: {dateFrom?: string; dateTo?: string} & CashFlowQueryOptions,
 ): Promise<CashFlowSummary> {
   const rows = await fetchLineRows(
     supabase,
     companyId,
     {dateFrom: options?.dateFrom, dateTo: options?.dateTo},
     undefined,
+    options?.externalSources,
   );
 
   let entradasRecebidas = 0;
@@ -232,19 +262,31 @@ export async function listCashFlow(
     search?: string;
     page?: number;
     filters?: CashFlowListFilters;
-  },
+  } & CashFlowQueryOptions,
 ): Promise<PaginatedCashFlow> {
   const page = options.page ?? 1;
   const pageSize = CASH_FLOW_PAGE_SIZE;
   const from = (page - 1) * pageSize;
   const filters = options.filters ?? {};
+  const externalSources = options.externalSources ?? [];
+  const externalByModule = new Map(
+    externalSources.map((source) => [source.sourceModule, source] as const),
+  );
 
-  const rows = await fetchLineRows(supabase, options.companyId, filters, options.search);
+  const rows = await fetchLineRows(
+    supabase,
+    options.companyId,
+    filters,
+    options.search,
+    externalSources,
+  );
   const pageRows = rows.slice(from, from + pageSize);
   const entries = await listFinancialEntriesByIds(
     supabase,
     options.companyId,
-    pageRows.map((row) => row.financial_entry_id),
+    pageRows
+      .map((row) => row.financial_entry_id)
+      .filter((id): id is string => id !== null),
   );
   const entryById = new Map(entries.map((entry) => [entry.id, entry] as const));
 
@@ -252,7 +294,32 @@ export async function listCashFlow(
 
   const items: CashFlowLine[] = [];
   for (const row of pageRows) {
-    const entry = entryById.get(row.financial_entry_id);
+    const external =
+      row.financial_entry_id === null && row.source_module
+        ? externalByModule.get(row.source_module)
+        : undefined;
+    if (external) {
+      const line = mapExternalCashFlowLine(
+        {
+          lineId: row.line_id,
+          companyId: row.company_id ?? options.companyId,
+          status: row.line_status,
+          movementDate: row.movement_date,
+          amount: Number(row.line_amount),
+          description: row.description ?? null,
+          supplier: row.supplier ?? null,
+          client: row.client ?? null,
+          dueDate: row.due_date ?? null,
+        },
+        external,
+        runningBalance,
+      );
+      runningBalance -= line.signedAmount;
+      items.push(line);
+      continue;
+    }
+
+    const entry = row.financial_entry_id ? entryById.get(row.financial_entry_id) : undefined;
     if (!entry) continue;
 
     const line = mapCashFlowLine(

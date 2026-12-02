@@ -35,7 +35,10 @@ export interface CashFlowListProps {
   error: string | null;
 }
 
-function detailHref(row: CashFlowLine): string {
+function detailHref(row: CashFlowLine): string | null {
+  if (row.externalOrigin) {
+    return row.externalOrigin.href;
+  }
   if (row.cashFlowType === 'recebimento') {
     return ROUTES.contasAReceberDetail(row.id);
   }
@@ -108,11 +111,19 @@ function CashFlowList({
       header: 'Descrição',
       cell: (row: CashFlowLine) => {
         const tripExpense = describeTripExpenseOrigin(row);
+        const href = detailHref(row);
         return (
           <div className="leading-tight">
-            <Link href={detailHref(row)} className="text-sm font-medium hover:underline">
-              {row.description ?? '—'}
-            </Link>
+            {href ? (
+              <Link href={href} className="text-sm font-medium hover:underline">
+                {row.description ?? '—'}
+              </Link>
+            ) : (
+              <span className="text-sm font-medium">{row.description ?? '—'}</span>
+            )}
+            {row.externalOrigin && (
+              <p className="text-xs text-muted-foreground">{row.externalOrigin.label}</p>
+            )}
             {tripExpense && (
               <p className="text-xs text-muted-foreground">
                 Despesa de viagem · {tripExpense}

@@ -116,6 +116,14 @@ const TRIP_EXPENSE_BUSINESS_ERRORS = [
   'Para cancelar, exclua ou altere a despesa na viagem.',
 ] as const;
 
+/**
+ * Exclusão lógica de veículo barrada no banco (migration 116): veículo com
+ * vínculo vigente ou futuro a contrato de financiamento ativo.
+ */
+const VEHICLE_DELETE_BUSINESS_ERRORS = [
+  'Este veículo está vinculado a contrato de financiamento ativo.',
+] as const;
+
 /** Restrições de "quem pagou" em trip_expenses (migration 111). */
 const TRIP_EXPENSE_CHECK_MESSAGES: Array<[string, string]> = [
   ['trip_expenses_paid_by_check', 'Quem pagou a despesa é inválido.'],
@@ -136,6 +144,10 @@ export function mapDatabaseError(error: {code?: string; message: string}): strin
   }
 
   if (TRIP_EXPENSE_BUSINESS_ERRORS.some((text) => error.message?.startsWith(text))) {
+    return error.message;
+  }
+
+  if (VEHICLE_DELETE_BUSINESS_ERRORS.some((text) => error.message?.startsWith(text))) {
     return error.message;
   }
 

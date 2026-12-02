@@ -273,20 +273,37 @@ describe('company-reset — migration SQL estrutural', () => {
     expect(full.has('financial_entries')).toBe(true);
     covered.add('financial_entry_movements');
 
-    // Módulo de financiamentos (115, posterior a esta migration): o reset NÃO
-    // apaga essas tabelas — lacuna conhecida e registrada no planejamento.
-    // Falha segura: o reset apaga vehicles, e todo contrato tem ao menos um
-    // vínculo com veículo (RESTRICT); com contratos cadastrados a transação
-    // inteira do reset é desfeita. Uma migration própria precisa incluí-las
-    // antes de habilitar o módulo em empresa que passe por reset.
+    // Módulo de financiamentos (115, posterior a esta migration): a migration
+    // 116 recria esta função com o corpo da 104 e os DELETEs das tabelas do
+    // módulo (antes de vehicles/suppliers), mais a verificação de resíduos.
+    // Sem a 116 aplicada, a falha é segura: o reset apaga vehicles, todo
+    // contrato tem ao menos um vínculo com veículo (RESTRICT) e a transação
+    // inteira do reset é desfeita.
     // company_enabled_modules é configuração da empresa: preservada, como
     // as demais tabelas de configuração.
     const financing = readFileSync('supabase/migrations/115_vehicle_financing.sql', 'utf8').replace(/\r\n/g, '\n');
+    const financingReset = readFileSync(
+      'supabase/migrations/116_vehicle_financing_cash_flow_protections.sql',
+      'utf8',
+    ).replace(/\r\n/g, '\n');
     expect(full.has('vehicles')).toBe(true);
     expect(financing).toMatch(
       /vehicle_id\s+uuid not null references public\.vehicles \(id\) on delete restrict/,
     );
     expect(financing).toContain("raise exception 'Informe ao menos um veículo'");
+    expect(financingReset).toContain('create or replace function public.hml_reset_company_business_data(');
+    for (const table of [
+      'vehicle_financings',
+      'vehicle_financing_vehicles',
+      'vehicle_financing_installments',
+      'vehicle_financing_payments',
+      'vehicle_financing_history',
+    ]) {
+      expect(financingReset).toMatch(
+        new RegExp(`delete from public\\.${table}\\b[^;]{0,60}company_id = c_expected_company`),
+      );
+    }
+    expect(financingReset).not.toContain('delete from public.company_enabled_modules');
     for (const table of [
       'vehicle_financings',
       'vehicle_financing_vehicles',

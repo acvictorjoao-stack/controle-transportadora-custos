@@ -7875,6 +7875,30 @@ export type Database = {
         Args: { p_action: string; p_company_id: string }
         Returns: boolean
       }
+      vehicle_financing_duplicate_candidates: {
+        Args: {
+          p_company_id: string
+          p_from?: string
+          p_limit?: number
+          p_to?: string
+        }
+        Returns: {
+          entry_amount: number
+          entry_description: string
+          entry_due_date: string
+          entry_status: string
+          financial_entry_id: string
+          financing_id: string
+          financing_title: string
+          installment_count: number
+          installment_due_date: string
+          installment_id: string
+          installment_number: number
+          installment_total: number
+          vehicle_id: string
+          vehicle_plate: string
+        }[]
+      }
     }
     Enums: {
       customer_address_type:
