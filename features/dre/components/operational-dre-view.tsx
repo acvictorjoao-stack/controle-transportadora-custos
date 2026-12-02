@@ -1,3 +1,5 @@
+import type {ReactNode} from 'react';
+
 import {DataTable} from '@/components/data-display/data-table';
 import {StatCard} from '@/components/data-display/stat-card';
 import {TableContainer} from '@/components/data-display/table-container';
@@ -36,6 +38,13 @@ export interface OperationalDreViewProps {
   filterOptions: OperationalDreFilterOptions;
   initialFilters: OperationalDreFilters;
   error?: string | null;
+  /**
+   * Conteúdo opcional no card Resultado, abaixo da Margem Operacional
+   * (integrações aditivas). Sem ele, o card fica exatamente como antes.
+   */
+  resultSupplement?: ReactNode;
+  /** Seção opcional logo abaixo dos cards de resumo. */
+  afterSummary?: ReactNode;
 }
 
 function formatMoney(value: number): string {
@@ -72,6 +81,8 @@ function OperationalDreView({
   filterOptions,
   initialFilters,
   error = null,
+  resultSupplement = null,
+  afterSummary = null,
 }: OperationalDreViewProps) {
   const {revenues, costs, result, indicators, analyticalTable, costCenterBreakdown} =
     data;
@@ -241,9 +252,12 @@ function OperationalDreView({
                     </p>
                   )}
               </div>
+              {resultSupplement}
             </CardContent>
           </Card>
         </div>
+
+        {afterSummary}
 
         <div>
           <h3 className="mb-3 text-sm font-medium text-muted-foreground">

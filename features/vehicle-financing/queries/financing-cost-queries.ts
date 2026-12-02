@@ -105,6 +105,8 @@ export interface FinancingCostData {
   trips: CostTrip[];
   financial: MileageAllocationResult;
   cash: MileageAllocationResult;
+  /** Só os encargos de atraso, sobre o mesmo km (etapa 7: linha própria no DRE). */
+  late: MileageAllocationResult;
   vehicles: Map<string, VehicleRow>;
   months: string[];
 }
@@ -167,6 +169,12 @@ export async function loadFinancingCostData(
     trips: allocationTrips,
   });
 
+  const late = allocateFinancingCostByMonthlyMileage({
+    basis: 'financial_cost',
+    costs: costsFromVehicleFigures(figures, 'financial_cost').map((entry, k) => ({...entry, amountCents: figures[k]!.lateChargesCents})),
+    trips: allocationTrips,
+  });
+
   const vehicleIds = new Set<string>();
   for (const l of ledger.links) vehicleIds.add(l.vehicleId);
   const vehicleRows = await readVehicles(supabase, companyId, [...vehicleIds]);
@@ -186,6 +194,7 @@ export async function loadFinancingCostData(
     })),
     financial,
     cash,
+    late,
     vehicles: new Map(vehicleRows.map((v) => [v.id, v])),
     months,
   };

@@ -44,6 +44,16 @@ import {
   getCurrentCompanyId,
   getServerSupabaseClient,
 } from '@/lib/auth/company';
+import type {SupabaseClient} from '@supabase/supabase-js';
+import {DashboardFinancingCard} from '@/features/vehicle-financing/components/dashboard-financing-card';
+import {buildOverdueFinancingAlert} from '@/features/vehicle-financing/model/dre-financing';
+import {formatCents} from '@/features/vehicle-financing/model/format';
+import {
+  getDashboardFinancing,
+  type DashboardFinancingResult,
+} from '@/features/vehicle-financing/queries/financing-dre-queries';
+import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
+import {todayCivilDate} from '@/lib/formatting/date';
 
 interface DashboardPageProps {
   searchParams: Promise<ExecutiveDashboardSearchParams>;
@@ -62,6 +72,31 @@ function AlertsSkeleton() {
   return <Skeleton className="h-40 w-full rounded-xl" />;
 }
 
+/**
+ * Financiamentos (etapa 7): card e alerta só com o módulo habilitado,
+ * financiamentos:read e contratos. Os indicadores atuais não mudam.
+ */
+async function loadDashboardFinancing(
+  supabase: SupabaseClient,
+  companyId: string,
+  core: ExecutiveDashboardCoreData,
+): Promise<{data: DashboardFinancingResult | null; failed: boolean}> {
+  const context = await getFinancingReadContext(supabase, companyId);
+  if (!context.canRead) return {data: null, failed: false};
+  try {
+    const data = await getDashboardFinancing(
+      supabase,
+      companyId,
+      core.period,
+      {totalCosts: core.kpis.totalCosts, totalKm: core.kpis.totalKm},
+      todayCivilDate(),
+    );
+    return {data, failed: false};
+  } catch {
+    return {data: null, failed: true};
+  }
+}
+
 async function ExecutiveSecondaryPanels({
   companyId,
   core,
@@ -70,11 +105,19 @@ async function ExecutiveSecondaryPanels({
   core: ExecutiveDashboardCoreData;
 }) {
   const supabase = await getServerSupabaseClient();
-  const secondary = await getExecutiveDashboardSecondary(
-    supabase,
-    companyId,
-    core,
-  );
+  const [secondary, financing] = await Promise.all([
+    getExecutiveDashboardSecondary(supabase, companyId, core),
+    loadDashboardFinancing(supabase, companyId, core),
+  ]);
+  const financingAlert =
+    financing.data?.kind === 'ok'
+      ? buildOverdueFinancingAlert(
+          financing.data.position.overdue,
+          formatCents,
+          `${ROUTES.financiamentosParcelas}?aba=vencidas`,
+        )
+      : null;
+  const alerts = financingAlert ? [financingAlert, ...secondary.alerts] : secondary.alerts;
 
   return (
     <>
@@ -82,7 +125,8 @@ async function ExecutiveSecondaryPanels({
         routes={secondary.routesWithoutLeadTime}
         compact
       />
-      <OperationalAlertsCard alerts={secondary.alerts} filters={core.period} />
+      <OperationalAlertsCard alerts={alerts} filters={core.period} />
+      <DashboardFinancingCard data={financing.data} failed={financing.failed} />
     </>
   );
 }
