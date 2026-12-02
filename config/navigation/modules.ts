@@ -30,6 +30,7 @@ import {
   Wrench,
   Briefcase,
   IdCard,
+  Landmark,
 } from 'lucide-react';
 
 import {ROUTES} from '@/constants/routes/paths';
@@ -294,6 +295,15 @@ export const navigationGroups: NavGroup[] = [
         href: ROUTES.despesasDePessoal,
         icon: HandCoins,
         permission: 'financeiro:read',
+      },
+      {
+        // Só aparece em empresa com o módulo habilitado (has-permission.ts).
+        id: 'financiamentos',
+        title: 'Financiamentos',
+        description: 'Contratos, parcelas e custo financeiro de veículos',
+        href: ROUTES.financiamentos,
+        icon: Landmark,
+        permission: 'financiamentos:read',
       },
     ],
   },

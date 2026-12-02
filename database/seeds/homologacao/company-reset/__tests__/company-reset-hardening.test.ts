@@ -273,6 +273,31 @@ describe('company-reset — migration SQL estrutural', () => {
     expect(full.has('financial_entries')).toBe(true);
     covered.add('financial_entry_movements');
 
+    // Módulo de financiamentos (115, posterior a esta migration): o reset NÃO
+    // apaga essas tabelas — lacuna conhecida e registrada no planejamento.
+    // Falha segura: o reset apaga vehicles, e todo contrato tem ao menos um
+    // vínculo com veículo (RESTRICT); com contratos cadastrados a transação
+    // inteira do reset é desfeita. Uma migration própria precisa incluí-las
+    // antes de habilitar o módulo em empresa que passe por reset.
+    // company_enabled_modules é configuração da empresa: preservada, como
+    // as demais tabelas de configuração.
+    const financing = readFileSync('supabase/migrations/115_vehicle_financing.sql', 'utf8').replace(/\r\n/g, '\n');
+    expect(full.has('vehicles')).toBe(true);
+    expect(financing).toMatch(
+      /vehicle_id\s+uuid not null references public\.vehicles \(id\) on delete restrict/,
+    );
+    expect(financing).toContain("raise exception 'Informe ao menos um veículo'");
+    for (const table of [
+      'vehicle_financings',
+      'vehicle_financing_vehicles',
+      'vehicle_financing_installments',
+      'vehicle_financing_payments',
+      'vehicle_financing_history',
+      'company_enabled_modules',
+    ]) {
+      covered.add(table);
+    }
+
     const uncovered = companyIdTablesFromDatabaseTypes().filter((table) => !covered.has(table));
     expect(uncovered).toEqual([]);
 

@@ -278,8 +278,11 @@ describe('rateio mensal por km', () => {
 
 describe('escopo da etapa 3', () => {
   it('o motor não faz I/O nem toca banco, lançamentos ou o rateio operacional atual', () => {
+    // O motor é services/, utils/, types.ts e index.ts. Desde a etapa 4 a
+    // interface (actions, queries, server, components, model) mora na mesma
+    // feature, em pastas próprias, e não é exportada pelo index do motor.
     const root = join(process.cwd(), 'features/vehicle-financing');
-    const files: string[] = [];
+    const files: string[] = [join(root, 'types.ts'), join(root, 'index.ts')];
     const walk = (dir: string) => {
       for (const name of readdirSync(dir)) {
         const full = join(dir, name);
@@ -290,8 +293,9 @@ describe('escopo da etapa 3', () => {
         }
       }
     };
-    walk(root);
-    expect(files.length).toBeGreaterThan(0);
+    walk(join(root, 'services'));
+    walk(join(root, 'utils'));
+    expect(files.length).toBeGreaterThan(5);
     for (const file of files) {
       // Só o código conta: os comentários citam de propósito o que NÃO é tocado.
       const code = readFileSync(file, 'utf8')
