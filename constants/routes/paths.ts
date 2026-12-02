@@ -54,6 +54,10 @@ export const ROUTES = {
   contasAReceber: '/financeiro/contas-a-receber',
   contasAReceberDetail: (id: string) => `/financeiro/contas-a-receber/${id}`,
   despesasDePessoal: '/financeiro/despesas-de-pessoal',
+  financiamentos: '/financeiro/financiamentos',
+  financiamentosContratos: '/financeiro/financiamentos/contratos',
+  financiamentosContratoDetail: (id: string) => `/financeiro/financiamentos/contratos/${id}`,
+  financiamentosParcelas: '/financeiro/financiamentos/parcelas',
 
   // Manutenção
   manutencoes: '/manutencoes',

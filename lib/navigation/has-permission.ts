@@ -48,11 +48,31 @@ export const PERMISSION_ALIASES: Record<string, string[]> = {
   ],
 };
 
+/**
+ * Permissões de módulos com habilitação por empresa: além da permissão, a
+ * lista do usuário precisa trazer o marcador do módulo, incluído pelo layout
+ * só quando a empresa tem o módulo habilitado. Vale também para o curinga '*'
+ * (Portal Master). É só apresentação do menu: rotas, RPCs e RLS conferem a
+ * habilitação de novo no servidor.
+ */
+export const MODULE_GATED_PERMISSION_PREFIXES: Readonly<Record<string, string>> = {
+  'financiamentos:': 'module:vehicle_financing',
+};
+
+function moduleMarkerFor(required: Permission): string | null {
+  for (const [prefix, marker] of Object.entries(MODULE_GATED_PERMISSION_PREFIXES)) {
+    if (required.startsWith(prefix)) return marker;
+  }
+  return null;
+}
+
 export function hasPermission(
   required: Permission | undefined,
   userPermissions: Permission[],
 ): boolean {
   if (!required) return true;
+  const marker = moduleMarkerFor(required);
+  if (marker && !userPermissions.includes(marker)) return false;
   if (userPermissions.includes('*')) return true;
   if (userPermissions.includes(required)) return true;
 

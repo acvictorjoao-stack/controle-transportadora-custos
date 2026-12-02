@@ -3,6 +3,8 @@ import {NavPermissionsProvider} from '@/contexts/auth/nav-permissions-context';
 import {ShellProvider} from '@/contexts/shell/shell-context';
 import {getCurrentCompanyProfile} from '@/features/organization/companies/queries';
 import {getPlanCatalog} from '@/features/master/plans';
+import {VEHICLE_FINANCING_NAV_MODULE_MARKER} from '@/features/vehicle-financing/constants';
+import {isFinancingModuleEnabled} from '@/features/vehicle-financing/server/access';
 import {
   getServerSupabaseClient,
 } from '@/lib/auth/company';
@@ -24,15 +26,20 @@ export default async function DashboardGroupLayout({
     ? await getMasterActingCompany(supabase)
     : null;
 
-  const [company, plans] = await Promise.all([
+  const [company, plans, financingEnabled] = await Promise.all([
     getCurrentCompanyProfile(supabase, companyId),
     getPlanCatalog(supabase),
+    isFinancingModuleEnabled(supabase, companyId),
   ]);
 
   const shellTenant = company ? mapCompanyToShellTenant(company, plans) : null;
+  // Marcador de módulo habilitado: sem ele o menu esconde os itens do módulo.
+  const navPermissions = financingEnabled
+    ? [...permissions, VEHICLE_FINANCING_NAV_MODULE_MARKER]
+    : permissions;
 
   return (
-    <NavPermissionsProvider permissions={permissions}>
+    <NavPermissionsProvider permissions={navPermissions}>
       <ShellProvider tenant={shellTenant}>
         <DashboardLayout masterCompanyName={masterActing?.companyName ?? null}>
           {children}

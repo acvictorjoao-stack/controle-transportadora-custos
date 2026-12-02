@@ -1,0 +1,79 @@
+/**
+ * Prévia, antes de confirmar, de como o pagamento será aplicado — pelo mesmo
+ * motor que espelha a RPC register_vehicle_financing_payment (decisão 4).
+ * Quem grava continua sendo a RPC; a prévia só informa.
+ */
+
+import {allocatePayment, type PaymentAllocation} from '../services/payment-allocation';
+import type {Cents} from '../utils/cents';
+import type {FinancingInstallmentView, FinancingPaymentContext} from './view-types';
+
+export interface PaymentPreviewInput {
+  installment: FinancingInstallmentView;
+  contract: Pick<FinancingPaymentContext, 'financingStatus' | 'allowsPartialPayment' | 'paymentAllocationRule'>;
+  paymentDate: string;
+  amountCents: Cents;
+  lateChargesCents: Cents;
+  creditorAllocation: {interestCents: Cents; principalCents: Cents; chargesCents: Cents} | null;
+}
+
+export type PaymentPreview =
+  | {ok: true; allocation: PaymentAllocation; settlesInstallment: boolean}
+  | {ok: false; message: string};
+
+const MESSAGES: Record<string, string> = {
+  CANCELLED: 'Parcela ou contrato cancelado.',
+  INVALID_PAYMENT: 'Informe data e valor válidos; encargos de atraso não podem passar do valor pago.',
+  OVERPAYMENT: 'O valor (sem encargos de atraso) é maior que o saldo da parcela.',
+  PARTIAL_NOT_ALLOWED: 'O contrato não permite pagamento parcial: pague o saldo inteiro da parcela.',
+  COMPOSITION_REQUIRED: 'Informe primeiro juros e principal da parcela, como discriminados pelo credor.',
+  INVALID_CREDITOR_ALLOCATION: 'A discriminação do credor não pode passar do valor pago (sem encargos de atraso).',
+  CREDITOR_ALLOCATION_EXCEEDS_OPEN: 'A discriminação do credor excede juros, principal ou encargos em aberto.',
+  CONTRACT_CLAUSE_REQUIRES_ALLOCATION:
+    'O contrato define a ordem de aplicação em cláusula: informe a aplicação conforme ela (discriminação).',
+};
+
+export function previewPayment(input: PaymentPreviewInput): PaymentPreview {
+  const result = allocatePayment({
+    installment: input.installment,
+    contract: {
+      status: input.contract.financingStatus,
+      deleted: false,
+      allowsPartialPayment: input.contract.allowsPartialPayment,
+      paymentAllocationRule: input.contract.paymentAllocationRule,
+    },
+    paymentDate: input.paymentDate || null,
+    amountCents: input.amountCents,
+    lateChargesCents: input.lateChargesCents,
+    creditorAllocation: input.creditorAllocation
+      ? {
+          interestCents: input.creditorAllocation.interestCents,
+          principalCents: input.creditorAllocation.principalCents,
+          chargesCents: input.creditorAllocation.chargesCents,
+        }
+      : null,
+  });
+  if (!result.ok) return {ok: false, message: MESSAGES[result.code] ?? result.message};
+  return {ok: true, allocation: result.allocation, settlesInstallment: result.allocation.remainingCents === 0};
+}
+
+/** Parcela aceita novo pagamento? (status em aberto e contrato ativo). */
+export function canReceivePayment(
+  installment: Pick<FinancingInstallmentView, 'status'>,
+  contract: Pick<FinancingPaymentContext, 'financingStatus'>,
+): boolean {
+  return (
+    (installment.status === 'pending' || installment.status === 'partially_paid') &&
+    contract.financingStatus !== 'cancelled'
+  );
+}
+
+/** Composição só pode ser informada antes de qualquer pagamento válido. */
+export function canSetComposition(installment: Pick<FinancingInstallmentView, 'status' | 'hasValidPayment'>): boolean {
+  return installment.status !== 'cancelled' && !installment.hasValidPayment;
+}
+
+/** Cancelar parcela: sem pagamento válido e não cancelada. */
+export function canCancelInstallment(installment: Pick<FinancingInstallmentView, 'status' | 'hasValidPayment'>): boolean {
+  return installment.status !== 'cancelled' && !installment.hasValidPayment;
+}

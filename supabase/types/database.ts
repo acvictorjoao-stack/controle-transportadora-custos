@@ -198,6 +198,45 @@ export type Database = {
         }
         Relationships: []
       }
+      company_enabled_modules: {
+        Row: {
+          company_id: string
+          enabled_at: string
+          enabled_by: string | null
+          module_code: string
+          notes: string | null
+        }
+        Insert: {
+          company_id: string
+          enabled_at?: string
+          enabled_by?: string | null
+          module_code: string
+          notes?: string | null
+        }
+        Update: {
+          company_id?: string
+          enabled_at?: string
+          enabled_by?: string | null
+          module_code?: string
+          notes?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_enabled_modules_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_enabled_modules_enabled_by_fkey"
+            columns: ["enabled_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       company_members: {
         Row: {
           accepted_at: string | null
@@ -6537,6 +6576,493 @@ export type Database = {
           },
         ]
       }
+      vehicle_financing_history: {
+        Row: {
+          action: string
+          actor_id: string | null
+          changes: Json
+          company_id: string
+          created_at: string
+          entity: string
+          entity_id: string
+          financing_id: string | null
+          id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          changes?: Json
+          company_id: string
+          created_at?: string
+          entity: string
+          entity_id: string
+          financing_id?: string | null
+          id?: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          changes?: Json
+          company_id?: string
+          created_at?: string
+          entity?: string
+          entity_id?: string
+          financing_id?: string | null
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_financing_history_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_financing_installments: {
+        Row: {
+          applied_charges_total: number
+          applied_interest_total: number
+          applied_principal_total: number
+          cancelled_at: string | null
+          charges_amount: number
+          company_id: string
+          competence_month: string | null
+          composition_source: string
+          created_at: string
+          created_by: string | null
+          due_date: string
+          financing_id: string
+          id: string
+          interest_amount: number | null
+          notes: string | null
+          number: number
+          paid_total: number
+          principal_amount: number | null
+          status: string
+          total_amount: number
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          applied_charges_total?: number
+          applied_interest_total?: number
+          applied_principal_total?: number
+          cancelled_at?: string | null
+          charges_amount?: number
+          company_id: string
+          competence_month?: never
+          composition_source: string
+          created_at?: string
+          created_by?: string | null
+          due_date: string
+          financing_id: string
+          id?: string
+          interest_amount?: number | null
+          notes?: string | null
+          number: number
+          paid_total?: number
+          principal_amount?: number | null
+          status?: string
+          total_amount: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          applied_charges_total?: number
+          applied_interest_total?: number
+          applied_principal_total?: number
+          cancelled_at?: string | null
+          charges_amount?: number
+          company_id?: string
+          competence_month?: never
+          composition_source?: string
+          created_at?: string
+          created_by?: string | null
+          due_date?: string
+          financing_id?: string
+          id?: string
+          interest_amount?: number | null
+          notes?: string | null
+          number?: number
+          paid_total?: number
+          principal_amount?: number | null
+          status?: string
+          total_amount?: number
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_financing_installments_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_installments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_installments_financing_fkey"
+            columns: ["company_id", "financing_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financing_balances"
+            referencedColumns: ["company_id", "financing_id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_installments_financing_fkey"
+            columns: ["company_id", "financing_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financings"
+            referencedColumns: ["company_id", "id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_installments_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_financing_payments: {
+        Row: {
+          allocation_source: string
+          amount: number
+          applied_charges: number
+          applied_interest: number
+          applied_principal: number
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          idempotency_key: string
+          installment_id: string
+          kind: string
+          late_charges_amount: number
+          notes: string | null
+          payment_date: string
+          payment_method: string | null
+          reason: string | null
+          receipt_path: string | null
+          reverses_payment_id: string | null
+          unapplied_amount: number
+        }
+        Insert: {
+          allocation_source: string
+          amount: number
+          applied_charges?: number
+          applied_interest?: number
+          applied_principal?: number
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          idempotency_key: string
+          installment_id: string
+          kind: string
+          late_charges_amount?: number
+          notes?: string | null
+          payment_date: string
+          payment_method?: string | null
+          reason?: string | null
+          receipt_path?: string | null
+          reverses_payment_id?: string | null
+          unapplied_amount?: number
+        }
+        Update: {
+          allocation_source?: string
+          amount?: number
+          applied_charges?: number
+          applied_interest?: number
+          applied_principal?: number
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          idempotency_key?: string
+          installment_id?: string
+          kind?: string
+          late_charges_amount?: number
+          notes?: string | null
+          payment_date?: string
+          payment_method?: string | null
+          reason?: string | null
+          receipt_path?: string | null
+          reverses_payment_id?: string | null
+          unapplied_amount?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_financing_payments_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_payments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_payments_installment_fkey"
+            columns: ["company_id", "installment_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financing_installment_status"
+            referencedColumns: ["company_id", "id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_payments_installment_fkey"
+            columns: ["company_id", "installment_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financing_installments"
+            referencedColumns: ["company_id", "id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_payments_reverses_fkey"
+            columns: ["company_id", "reverses_payment_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financing_payments"
+            referencedColumns: ["company_id", "id"]
+          },
+        ]
+      }
+      vehicle_financing_vehicles: {
+        Row: {
+          company_id: string
+          created_at: string
+          created_by: string | null
+          end_date: string | null
+          financing_id: string
+          id: string
+          notes: string | null
+          share_percent: number
+          start_date: string
+          updated_at: string
+          updated_by: string | null
+          vehicle_id: string
+        }
+        Insert: {
+          company_id: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          financing_id: string
+          id?: string
+          notes?: string | null
+          share_percent: number
+          start_date: string
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id: string
+        }
+        Update: {
+          company_id?: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string | null
+          financing_id?: string
+          id?: string
+          notes?: string | null
+          share_percent?: number
+          start_date?: string
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_financing_vehicles_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_vehicles_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_vehicles_financing_fkey"
+            columns: ["company_id", "financing_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financing_balances"
+            referencedColumns: ["company_id", "financing_id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_vehicles_financing_fkey"
+            columns: ["company_id", "financing_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financings"
+            referencedColumns: ["company_id", "id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_vehicles_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_vehicles_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_financings: {
+        Row: {
+          allocation_clause_text: string | null
+          allows_partial_payment: boolean
+          amortization_system: string
+          company_id: string
+          contract_date: string
+          contract_number: string | null
+          created_at: string
+          created_by: string | null
+          creation_request_id: string
+          creditor_name: string
+          deleted_at: string | null
+          down_payment: number
+          expected_end_date: string
+          financed_amount: number
+          first_due_date: string
+          id: string
+          installment_amount: number
+          installment_count: number
+          interest_rate: number | null
+          notes: string | null
+          payment_allocation_rule: string
+          rate_period: string | null
+          renegotiated_from_id: string | null
+          status: string
+          supplier_id: string | null
+          title: string
+          updated_at: string
+          updated_by: string | null
+          vehicle_split_mode: string
+        }
+        Insert: {
+          allocation_clause_text?: string | null
+          allows_partial_payment?: boolean
+          amortization_system?: string
+          company_id: string
+          contract_date: string
+          contract_number?: string | null
+          created_at?: string
+          created_by?: string | null
+          creation_request_id: string
+          creditor_name: string
+          deleted_at?: string | null
+          down_payment?: number
+          expected_end_date: string
+          financed_amount: number
+          first_due_date: string
+          id?: string
+          installment_amount: number
+          installment_count: number
+          interest_rate?: number | null
+          notes?: string | null
+          payment_allocation_rule?: string
+          rate_period?: string | null
+          renegotiated_from_id?: string | null
+          status?: string
+          supplier_id?: string | null
+          title: string
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_split_mode?: string
+        }
+        Update: {
+          allocation_clause_text?: string | null
+          allows_partial_payment?: boolean
+          amortization_system?: string
+          company_id?: string
+          contract_date?: string
+          contract_number?: string | null
+          created_at?: string
+          created_by?: string | null
+          creation_request_id?: string
+          creditor_name?: string
+          deleted_at?: string | null
+          down_payment?: number
+          expected_end_date?: string
+          financed_amount?: number
+          first_due_date?: string
+          id?: string
+          installment_amount?: number
+          installment_count?: number
+          interest_rate?: number | null
+          notes?: string | null
+          payment_allocation_rule?: string
+          rate_period?: string | null
+          renegotiated_from_id?: string | null
+          status?: string
+          supplier_id?: string | null
+          title?: string
+          updated_at?: string
+          updated_by?: string | null
+          vehicle_split_mode?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_financings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financings_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financings_renegotiated_from_fkey"
+            columns: ["company_id", "renegotiated_from_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financing_balances"
+            referencedColumns: ["company_id", "financing_id"]
+          },
+          {
+            foreignKeyName: "vehicle_financings_renegotiated_from_fkey"
+            columns: ["company_id", "renegotiated_from_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financings"
+            referencedColumns: ["company_id", "id"]
+          },
+          {
+            foreignKeyName: "vehicle_financings_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financings_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vehicle_history: {
         Row: {
           action: string
@@ -6911,6 +7437,120 @@ export type Database = {
           },
         ]
       }
+      vehicle_financing_balances: {
+        Row: {
+          company_id: string | null
+          composition_known: boolean | null
+          financed_amount: number | null
+          financing_id: string | null
+          outstanding_principal: number | null
+          overdue_amount: number | null
+          overdue_count: number | null
+          principal_paid: number | null
+          remaining_nominal: number | null
+          status: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_financings_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_financing_installment_status: {
+        Row: {
+          applied_charges_total: number | null
+          applied_interest_total: number | null
+          applied_principal_total: number | null
+          cancelled_at: string | null
+          charges_amount: number | null
+          company_id: string | null
+          competence_month: string | null
+          composition_source: string | null
+          created_at: string | null
+          created_by: string | null
+          days_overdue: number | null
+          due_date: string | null
+          financing_id: string | null
+          id: string | null
+          interest_amount: number | null
+          is_overdue: boolean | null
+          notes: string | null
+          number: number | null
+          open_amount: number | null
+          paid_total: number | null
+          principal_amount: number | null
+          status: string | null
+          total_amount: number | null
+          updated_at: string | null
+          updated_by: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_financing_installments_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_installments_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_installments_financing_fkey"
+            columns: ["company_id", "financing_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financing_balances"
+            referencedColumns: ["company_id", "financing_id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_installments_financing_fkey"
+            columns: ["company_id", "financing_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_financings"
+            referencedColumns: ["company_id", "id"]
+          },
+          {
+            foreignKeyName: "vehicle_financing_installments_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      vehicle_financing_monthly_cost: {
+        Row: {
+          charges_amount: number | null
+          company_id: string | null
+          financial_cost_amount: number | null
+          financing_id: string | null
+          installment_total: number | null
+          interest_amount: number | null
+          late_charges_amount: number | null
+          month: string | null
+          principal_amount: number | null
+          share_percent: number | null
+          unknown_composition_total: number | null
+          vehicle_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vehicle_financing_vehicles_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       actor_can_manage_super_admin: {
@@ -6930,12 +7570,24 @@ export type Database = {
         Args: { p_company_id: string; p_permission: string }
         Returns: undefined
       }
+      cancel_vehicle_financing: {
+        Args: { p_financing_id: string; p_reason: string }
+        Returns: string
+      }
+      cancel_vehicle_financing_installment: {
+        Args: { p_installment_id: string; p_reason: string }
+        Returns: string
+      }
       close_trip_expense_entry: {
         Args: { p_actor: string; p_entry_id: string }
         Returns: undefined
       }
       company_has_active_members: {
         Args: { p_company_id: string }
+        Returns: boolean
+      }
+      company_module_enabled: {
+        Args: { p_company_id: string; p_module_code: string }
         Returns: boolean
       }
       complete_company_provisioning: {
@@ -6945,6 +7597,10 @@ export type Database = {
       count_active_super_admins: {
         Args: { p_company_id: string }
         Returns: number
+      }
+      create_vehicle_financing: {
+        Args: { p_financing: Json; p_installments: Json; p_vehicles: Json }
+        Returns: string
       }
       financial_reconciliation_findings: {
         Args: {
@@ -7066,6 +7722,55 @@ export type Database = {
         }
         Returns: string
       }
+      register_vehicle_financing_payment: {
+        Args: {
+          p_amount: number
+          p_creditor_allocation?: Json
+          p_idempotency_key: string
+          p_installment_id: string
+          p_late_charges_amount?: number
+          p_notes?: string
+          p_payment_date: string
+          p_payment_method?: string
+          p_receipt_path?: string
+        }
+        Returns: {
+          allocation_source: string
+          amount: number
+          applied_charges: number
+          applied_interest: number
+          applied_principal: number
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          idempotency_key: string
+          installment_id: string
+          kind: string
+          late_charges_amount: number
+          notes: string | null
+          payment_date: string
+          payment_method: string | null
+          reason: string | null
+          receipt_path: string | null
+          reverses_payment_id: string | null
+          unapplied_amount: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "vehicle_financing_payments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      replace_vehicle_financing_links: {
+        Args: {
+          p_effective_date: string
+          p_financing_id: string
+          p_vehicles: Json
+        }
+        Returns: string
+      }
       request_is_hml_company_reset: { Args: never; Returns: boolean }
       request_is_service_context: { Args: never; Returns: boolean }
       reverse_receivable_receipt: {
@@ -7075,6 +7780,42 @@ export type Database = {
           p_reason: string
         }
         Returns: string
+      }
+      reverse_vehicle_financing_payment: {
+        Args: {
+          p_idempotency_key: string
+          p_payment_id: string
+          p_reason: string
+          p_reversal_date?: string
+        }
+        Returns: {
+          allocation_source: string
+          amount: number
+          applied_charges: number
+          applied_interest: number
+          applied_principal: number
+          company_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          idempotency_key: string
+          installment_id: string
+          kind: string
+          late_charges_amount: number
+          notes: string | null
+          payment_date: string
+          payment_method: string | null
+          reason: string | null
+          receipt_path: string | null
+          reverses_payment_id: string | null
+          unapplied_amount: number
+        }
+        SetofOptions: {
+          from: "*"
+          to: "vehicle_financing_payments"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       seed_cost_centers_for_company: {
         Args: { p_company_id: string; p_created_by?: string }
@@ -7091,6 +7832,15 @@ export type Database = {
       seed_positions_for_company: {
         Args: { p_company_id: string; p_created_by?: string }
         Returns: undefined
+      }
+      set_vehicle_financing_installment_composition: {
+        Args: {
+          p_charges_amount?: number
+          p_installment_id: string
+          p_interest_amount: number
+          p_principal_amount: number
+        }
+        Returns: string
       }
       storage_object_company_id: { Args: { p_name: string }; Returns: string }
       trip_expense_category_slug: {
@@ -7116,6 +7866,14 @@ export type Database = {
           p_status: Database["public"]["Enums"]["provision_status"]
         }
         Returns: undefined
+      }
+      update_vehicle_financing_details: {
+        Args: { p_changes: Json; p_financing_id: string }
+        Returns: string
+      }
+      vehicle_financing_allowed: {
+        Args: { p_action: string; p_company_id: string }
+        Returns: boolean
       }
     }
     Enums: {
