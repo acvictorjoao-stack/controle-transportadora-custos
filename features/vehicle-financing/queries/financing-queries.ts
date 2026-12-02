@@ -131,6 +131,48 @@ function currentLinks(links: readonly LinkRowWithFinancing[], financingId: strin
     .map(mapLinkRow);
 }
 
+export interface FinancingLedger {
+  contracts: FinancingContract[];
+  installments: FinancingInstallmentView[];
+  payments: FinancingPaymentView[];
+  links: {financingId: string; vehicleId: string; plate: string | null; sharePercent: number; startDate: string; endDate: string | null}[];
+}
+
+/**
+ * Livro completo da empresa (contratos não excluídos, parcelas, pagamentos e
+ * vínculos), para os cálculos do motor fora das telas do módulo (etapa 6).
+ */
+export async function loadFinancingLedger(supabase: SupabaseClient, companyId: string, today: string): Promise<FinancingLedger> {
+  const [contracts, installmentRows, paymentRows, links] = await Promise.all([
+    readContracts(supabase, companyId),
+    readCompanyInstallments(supabase, companyId),
+    readCompanyPayments(supabase, companyId),
+    readLinks(supabase, companyId),
+  ]);
+  const contractIds = new Set(contracts.map((c) => c.id));
+  const kept = installmentRows.filter((row) => contractIds.has(row.financing_id));
+  const numbers = new Map(kept.map((row) => [row.id, row.number]));
+  const payments = mapPayments(paymentRows.filter((p) => numbers.has(p.installment_id)), numbers);
+  return {
+    contracts,
+    installments: kept.map((row) => mapInstallmentRow(row, today, payments)),
+    payments,
+    links: links
+      .filter((l) => contractIds.has(l.financing_id))
+      .map((l) => {
+        const view = mapLinkRow(l);
+        return {
+          financingId: l.financing_id,
+          vehicleId: view.vehicleId,
+          plate: view.plate,
+          sharePercent: view.sharePercent,
+          startDate: view.startDate,
+          endDate: view.endDate,
+        };
+      }),
+  };
+}
+
 export interface FinancingListFilters {
   status?: FinancingStatus | 'all';
   search?: string;

@@ -8,6 +8,11 @@ import type {TripProfitabilityPageViewProps} from '@/features/dre/components/tri
 import {EMPTY_OPERATIONAL_DRE_FILTER_OPTIONS} from '@/features/dre/utils/empty-state';
 import {parseOperationalDreFilters} from '@/features/dre/utils/list-url';
 import {currentMonthFilters} from '@/features/organization/dashboard/utils/period';
+import {TripFinancingNote} from '@/features/vehicle-financing/components/trip-financing-note';
+import {buildTripFinancingColumns} from '@/features/vehicle-financing/model/trip-financing-columns';
+import {getTripFinancingCosts} from '@/features/vehicle-financing/queries/financing-cost-queries';
+import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
+import {todayCivilDate} from '@/lib/formatting/date';
 import {
   assertCompanyPermission,
   getCurrentCompanyId,
@@ -74,6 +79,40 @@ export default async function TripProfitabilityPage({searchParams}: TripProfitab
     };
   } catch (err) {
     props.error = err instanceof Error ? err.message : 'Erro ao carregar a rentabilidade por viagem.';
+  }
+
+  // Financiamentos (etapa 6): colunas ao lado das atuais, só com o módulo
+  // habilitado e financiamentos:read. Os valores atuais não são recalculados.
+  const financing = props.error ? null : await getFinancingReadContext(supabase, companyId);
+  if (financing?.canRead && !filters.costCenterId && filters.dateFrom && filters.dateTo && props.rows.length > 0) {
+    let byTrip: Map<string, number> | null = null;
+    try {
+      byTrip = await getTripFinancingCosts(
+        supabase,
+        companyId,
+        {
+          dateFrom: filters.dateFrom,
+          dateTo: filters.dateTo,
+          branchId: filters.branchId,
+          customerId: filters.customerId,
+          routeId: filters.routeId,
+          vehicleId: filters.vehicleId,
+          driverId: filters.driverId,
+        },
+        todayCivilDate(),
+      );
+    } catch {
+      byTrip = null;
+    }
+    if (byTrip === null) {
+      props = {...props, supplementaryNote: <TripFinancingNote failed />};
+    } else if (byTrip.size > 0) {
+      props = {
+        ...props,
+        supplementaryColumns: buildTripFinancingColumns(props.rows, byTrip),
+        supplementaryNote: <TripFinancingNote />,
+      };
+    }
   }
 
   return <TripProfitabilityPageView {...props} />;

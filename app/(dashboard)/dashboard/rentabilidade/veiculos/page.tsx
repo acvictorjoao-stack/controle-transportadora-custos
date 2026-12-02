@@ -29,6 +29,13 @@ import {
   getServerSupabaseClient,
 } from '@/lib/auth/company';
 import {ROUTES} from '@/constants/routes/paths';
+import {FinancingProfitabilityPanel} from '@/features/vehicle-financing/components/financing-profitability-panel';
+import {
+  getVehicleProfitabilityFinancing,
+  type ProfitabilityFinancingColumns,
+} from '@/features/vehicle-financing/queries/financing-cost-queries';
+import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
+import {todayCivilDate} from '@/lib/formatting/date';
 
 interface VehicleProfitabilityPageProps {
   searchParams: Promise<{
@@ -126,6 +133,54 @@ export default async function VehicleProfitabilityPage({
         : 'Erro ao carregar a rentabilidade por veículo.';
   }
 
+  // Financiamentos (etapa 6): colunas novas, só com o módulo habilitado e
+  // financiamentos:read. Os valores acima não são recalculados.
+  let financingPanel: React.ReactNode = null;
+  const financing = error ? null : await getFinancingReadContext(supabase, companyId);
+  if (financing?.canRead && period.dateFrom && period.dateTo) {
+    if (period.costCenterId) {
+      financingPanel = <FinancingProfitabilityPanel data={null} costCenterFilter />;
+    } else {
+      let columns: ProfitabilityFinancingColumns | null = null;
+      try {
+        columns = await getVehicleProfitabilityFinancing(
+          supabase,
+          companyId,
+          {
+            dateFrom: period.dateFrom,
+            dateTo: period.dateTo,
+            branchId: period.branchId,
+            customerId: period.customerId,
+            routeId: period.routeId,
+            vehicleId: period.vehicleId,
+            driverId: period.driverId,
+          },
+          byVehicle.groups
+            .filter((g) => g.vehicle.id)
+            .map((g) => ({
+              vehicleId: g.vehicle.id!,
+              label: g.vehicle.label,
+              revenue: g.totalRevenue,
+              totalCost: g.totalCost,
+              operationalProfit: g.totalProfit,
+              totalKm: g.totalKm,
+            })),
+          todayCivilDate(),
+        );
+      } catch {
+        columns = null;
+      }
+      financingPanel = columns ? (
+        <FinancingProfitabilityPanel data={columns} />
+      ) : (
+        <FinancingProfitabilityPanel
+          data={null}
+          error="Não foi possível carregar o custo dos financiamentos. Os valores da análise acima não foram afetados."
+        />
+      );
+    }
+  }
+
   return (
     <VehicleProfitabilityPageView
       dre={dre}
@@ -143,6 +198,7 @@ export default async function VehicleProfitabilityPage({
       highlights={highlights}
       comparisons={comparisons}
       error={error}
+      extraContent={financingPanel}
     />
   );
 }

@@ -30,10 +30,18 @@ import {VehicleFormModal} from './vehicle-form-modal';
 import {TabsNav} from '@/components/ui/tabs-nav';
 import {formatDateTime} from '@/lib/formatting/date';
 
+export interface VehicleDetailExtraTab {
+  id: string;
+  label: string;
+  content: React.ReactNode;
+}
+
 export interface VehicleDetailViewProps {
   companyId: string;
   data: VehicleDetailData;
   branches: BranchSelectOption[];
+  /** Abas opcionais (integrações aditivas), depois das atuais. */
+  extraTabs?: VehicleDetailExtraTab[];
 }
 
 const TABS = [
@@ -50,10 +58,16 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id'];
 
-function VehicleDetailView({companyId, data, branches}: VehicleDetailViewProps) {
+const NO_EXTRA_TABS: VehicleDetailExtraTab[] = [];
+
+function VehicleDetailView({companyId, data, branches, extraTabs = NO_EXTRA_TABS}: VehicleDetailViewProps) {
   const router = useRouter();
   const confirm = useConfirm();
-  const [activeTab, setActiveTab] = React.useState<TabId>('dados');
+  const [activeTab, setActiveTab] = React.useState<TabId | string>('dados');
+  const tabItems = React.useMemo(
+    () => [...TABS, ...extraTabs.map((tab) => ({id: tab.id, label: tab.label}))],
+    [extraTabs],
+  );
   const [modalOpen, setModalOpen] = React.useState(false);
   const {vehicle} = data;
 
@@ -160,7 +174,7 @@ function VehicleDetailView({companyId, data, branches}: VehicleDetailViewProps) 
         )}
       </div>
 
-      <TabsNav items={TABS} value={activeTab} onChange={setActiveTab} className="mb-4" />
+      <TabsNav items={tabItems} value={activeTab} onChange={setActiveTab} className="mb-4" />
 
       {activeTab === 'dados' && (
         <Card>
@@ -421,6 +435,8 @@ function VehicleDetailView({companyId, data, branches}: VehicleDetailViewProps) 
           description="Integração com o módulo de viagens em breve."
         />
       )}
+
+      {extraTabs.map((tab) => (activeTab === tab.id ? <React.Fragment key={tab.id}>{tab.content}</React.Fragment> : null))}
 
       <VehicleFormModal
         open={modalOpen}

@@ -6,6 +6,8 @@ import {ROUTES} from '@/constants/routes/paths';
 import type {ActionResult} from '@/features/organization/shared/action-result';
 import {readPlanSlugFromSettings} from '@/features/master/companies/utils/format';
 import {getPlanCatalog} from '@/features/master/plans/queries';
+import {getVehicleDeletionBlock} from '@/features/vehicle-financing/server/integration';
+import {todayCivilDate} from '@/lib/formatting/date';
 import {
   assertCompanyPermission,
   COMPANY_ACCESS_DENIED,
@@ -209,6 +211,17 @@ export async function deleteVehicleAction(
 
   try {
     const supabase = await getServerSupabaseClient();
+    // Veículo com contrato de financiamento ativo não pode ser excluído
+    // (só em empresa com o módulo habilitado; nas demais, nada muda).
+    const blocked = await getVehicleDeletionBlock(
+      supabase,
+      resolved.data.companyId,
+      vehicleId,
+      todayCivilDate(),
+    );
+    if (blocked) {
+      return {success: false, error: blocked};
+    }
     await softDeleteVehicle(
       supabase,
       resolved.data.companyId,

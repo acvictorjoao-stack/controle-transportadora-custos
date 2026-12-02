@@ -52,6 +52,8 @@ export interface VehicleProfitabilityPageViewProps {
   };
   comparisons: Array<[string, PeriodDelta]>;
   error?: string | null;
+  /** Seção opcional exibida depois da análise (ex.: integrações aditivas). */
+  extraContent?: React.ReactNode;
 }
 
 function VehicleProfitabilityPageView({
@@ -70,6 +72,7 @@ function VehicleProfitabilityPageView({
   highlights,
   comparisons,
   error = null,
+  extraContent,
 }: VehicleProfitabilityPageViewProps) {
   const [breadcrumbItems, setBreadcrumbItems] =
     React.useState<BreadcrumbItem[]>(DEFAULT_CRUMBS);
@@ -103,6 +106,7 @@ function VehicleProfitabilityPageView({
         error={error}
         onBreadcrumbTrailChange={setBreadcrumbItems}
       />
+      {extraContent}
     </PageTemplate>
   );
 }

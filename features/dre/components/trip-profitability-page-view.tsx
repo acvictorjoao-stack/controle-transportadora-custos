@@ -31,6 +31,21 @@ export interface TripProfitabilityPageViewProps {
   filterOptions: OperationalDreFilterOptions;
   initialFilters: OperationalDreFilters;
   error?: string | null;
+  /**
+   * Colunas extras opcionais (integrações aditivas), em reais, por id da
+   * viagem. Sem elas a tabela fica exatamente como antes.
+   */
+  supplementaryColumns?: TripSupplementaryColumn[];
+  /** Nota opcional exibida antes do ranking. */
+  supplementaryNote?: React.ReactNode;
+}
+
+export interface TripSupplementaryColumn {
+  id: string;
+  header: string;
+  description?: string;
+  /** Valor em reais por id da viagem; ausente = não se aplica. */
+  values: Record<string, number | null>;
 }
 
 const SORT_OPTIONS: Array<{value: TripProfitabilitySort; label: string}> = [
@@ -71,6 +86,8 @@ function TripProfitabilityPageView({
   filterOptions,
   initialFilters,
   error = null,
+  supplementaryColumns = [],
+  supplementaryNote = null,
 }: TripProfitabilityPageViewProps) {
   const [sort, setSort] = React.useState<TripProfitabilitySort>('result_desc');
   const sorted = React.useMemo(() => sortTripProfitabilityRows(rows, sort), [rows, sort]);
@@ -141,6 +158,8 @@ function TripProfitabilityPageView({
           />
         </div>
       </Section>
+
+      {supplementaryNote}
 
       <Section
         title="Ranking de viagens"
@@ -255,6 +274,17 @@ function TripProfitabilityPageView({
                   </div>
                 ),
               },
+              ...supplementaryColumns.map((column) => ({
+                id: `extra-${column.id}`,
+                header: (
+                  <span title={column.description} className={column.description ? 'cursor-help underline decoration-dotted underline-offset-2' : undefined}>
+                    {column.header}
+                  </span>
+                ),
+                className: 'text-right',
+                headerClassName: 'text-right',
+                cell: (row: TripProfitabilityRow) => money(column.values[row.id] ?? null),
+              })),
             ]}
             data={sorted}
             getRowKey={(row) => row.id}
