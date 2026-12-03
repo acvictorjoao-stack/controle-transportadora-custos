@@ -472,3 +472,61 @@ describe('B1 da etapa 5: migration 117 e reversão', () => {
     expect(body(rollback)).toBe(body(m116));
   });
 });
+
+describe('Auditoria do PR #30 — M2: Contas a Pagar (sem financiamentos) no Executivo', () => {
+  it('rótulo explícito, montado sobre o título genérico da tela', async () => {
+    const {EXECUTIVE_ACCOUNTS_PAYABLE_TITLE_WITHOUT_FINANCING} = await import('../model/report-export');
+    expect(EXECUTIVE_ACCOUNTS_PAYABLE_TITLE_WITHOUT_FINANCING).toBe(
+      'Saldo em aberto — Contas a Pagar (sem financiamentos)',
+    );
+  });
+
+  it('a grade usa o título genérico por padrão e só troca o rótulo', () => {
+    const grid = read('features/organization/dashboard/components/executive-kpi-grid.tsx');
+    expect(grid).toContain('accountsPayableTitle = EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableTitle');
+    expect(grid).toContain('title={accountsPayableTitle}');
+    expect(grid).toContain('value={formatCurrencyBr(kpis.accountsPayable)}');
+  });
+
+  it('a página aplica o rótulo só com financiamentos legíveis, na tela e na exportação', () => {
+    const page = read('app/(dashboard)/dashboard/page.tsx');
+    expect(page).toMatch(
+      /accountsPayableTitle=\{\s*financingContext\.canRead \? EXECUTIVE_ACCOUNTS_PAYABLE_TITLE_WITHOUT_FINANCING : undefined\s*\}/,
+    );
+    expect(page).toContain('accountsPayableTitle: EXECUTIVE_ACCOUNTS_PAYABLE_TITLE_WITHOUT_FINANCING,');
+    // Sem financiamentos legíveis, a barra de exportação original segue sem título novo.
+    expect(page).toContain('payload={buildExecutiveDashboardExportPayload({core, filterOptions})}');
+  });
+});
+
+describe('Auditoria do PR #30 — M1: procedimento da data de corte', () => {
+  const doc = read('docs/financiamentos/procedimento-duplicidades.md');
+
+  it('adota a opção 3 com as quatro regras', () => {
+    expect(doc).toContain('opção 3');
+    expect(doc).toMatch(/Parcelas anteriores à data de corte \*\*não\*\* são cadastradas no módulo/);
+    expect(doc).toMatch(/pagas ou não, \*\*permanecem como estão\*\*/);
+    expect(doc).toMatch(/Pagamentos que já ocorreram \*\*não\*\* são registrados de novo no módulo/);
+    expect(doc).toContain('Cadastrar parcelas anteriores ao corte (retroativo)');
+    expect(doc).toContain('Registrar de novo no módulo um pagamento que já ocorreu');
+  });
+
+  it('não orienta mais registrar no módulo pagamento feito em Contas a Pagar', () => {
+    expect(doc).not.toMatch(/registrar o pagamento dessa parcela/i);
+    expect(doc).not.toMatch(/Estornar a conta manual/);
+  });
+
+  it('a planilha de conferência repete a regra da data de corte', () => {
+    const out = buildFinancingDuplicatesExport([CANDIDATE], false);
+    const rule = out.kpis!.find((k) => k.label === 'Como decidir')!.value;
+    expect(rule).toMatch(/data de corte/);
+    expect(rule).toMatch(/nunca registrar o pagamento de novo/);
+  });
+
+  it('o roteiro testa a data de corte e o rótulo do Executivo', () => {
+    const roteiro = read('docs/financiamentos/roteiro-homologacao.md');
+    expect(roteiro).toContain('## 9. Duplicidades e data de corte (M2)');
+    expect(roteiro).toContain('Contas a Pagar (sem financiamentos)');
+    expect(roteiro).toContain('## 13a. Casos complementares');
+  });
+});

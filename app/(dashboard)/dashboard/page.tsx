@@ -48,7 +48,10 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 import {DashboardFinancingCard} from '@/features/vehicle-financing/components/dashboard-financing-card';
 import {buildOverdueFinancingAlert} from '@/features/vehicle-financing/model/dre-financing';
 import {formatCents} from '@/features/vehicle-financing/model/format';
-import {buildDashboardFinancingExport} from '@/features/vehicle-financing/model/report-export';
+import {
+  buildDashboardFinancingExport,
+  EXECUTIVE_ACCOUNTS_PAYABLE_TITLE_WITHOUT_FINANCING,
+} from '@/features/vehicle-financing/model/report-export';
 import {
   getDashboardFinancing,
   type DashboardFinancingResult,
@@ -161,6 +164,7 @@ async function DashboardExportWithFinancing({
         core,
         filterOptions,
         supplement: buildDashboardFinancingExport(financing.data, financing.failed),
+        accountsPayableTitle: EXECUTIVE_ACCOUNTS_PAYABLE_TITLE_WITHOUT_FINANCING,
       })}
     />
   );
@@ -253,7 +257,12 @@ export default async function DashboardPage({searchParams}: DashboardPageProps) 
             title="Indicadores executivos"
             description="Visão consolidada para tomada de decisão."
           >
-            <ExecutiveKpiGrid kpis={core.kpis} />
+            <ExecutiveKpiGrid
+              kpis={core.kpis}
+              accountsPayableTitle={
+                financingContext.canRead ? EXECUTIVE_ACCOUNTS_PAYABLE_TITLE_WITHOUT_FINANCING : undefined
+              }
+            />
           </Section>
 
           <ExecutivePeriodSnapshot

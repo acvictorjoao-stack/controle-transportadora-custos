@@ -358,3 +358,24 @@ describe('Etapa 8 — suplemento opcional da exportação do Executivo', () => {
     expect(out.sections!.at(-1)!.title).toBe('Financiamentos');
   });
 });
+
+describe('Etapa 8 — título opcional do KPI de Contas a Pagar', () => {
+  it('sem título: rótulo de sempre; com título: só o rótulo muda, o valor é o mesmo', async () => {
+    const {core, payload} = await loadPayload();
+    const original = payload.kpis!.find((k) => k.label.startsWith('Saldo em aberto — Contas a Pagar'))!;
+    expect(original.label).toBe('Saldo em aberto — Contas a Pagar (Empresa inteira • sem folha)');
+
+    const out = buildExecutiveDashboardExportPayload({
+      core,
+      filterOptions: OPTIONS,
+      accountsPayableTitle: 'Título Integrado',
+    });
+    const labelled = out.kpis!.find((k) => k.label.startsWith('Título Integrado'))!;
+    expect(labelled.label).toBe('Título Integrado (Empresa inteira • sem folha)');
+    expect(labelled.value).toBe(original.value);
+    // Todo o resto do payload igual.
+    expect(out.kpis!.filter((k) => k !== labelled)).toEqual(payload.kpis!.filter((k) => k !== original));
+    expect(out.rows).toEqual(payload.rows);
+    expect(out.sections).toEqual(payload.sections);
+  });
+});

@@ -99,9 +99,11 @@ Com o período de um mês inteiro, sem filtros:
 | # | Caso | Esperado |
 |---|---|---|
 | 7.1 | Card "Financiamentos" | Posição atual (veículos, contratos, parcelas mensais, saldo devedor, vencidas, próximos 30 dias) e período (juros, atraso, amortização, custo por km, participação no custo da frota) |
-| 7.2 | KPI "Contas a Pagar" | **Só** Contas a Pagar, igual ao passo 1.6 (o financiamento fica no card próprio) |
+| 7.2 | KPI "Contas a Pagar" com `financiamentos:read` | Título "Saldo em aberto — Contas a Pagar (sem financiamentos)"; valor **só** de Contas a Pagar, igual ao passo 1.6 (o financiamento fica no card próprio) |
+| 7.2a | O mesmo KPI na exportação Excel e PDF | Mesmo rótulo "(sem financiamentos)" e mesmo valor da tela |
+| 7.2b | "Contas a Pagar" do Executivo × do Dashboard Financeiro | Diferença = "a pagar" do financiamento (linha "Inclui Financiamento" do Financeiro); o Executivo deixa isso explícito no rótulo |
 | 7.3 | Exportar Excel e PDF | Duas seções novas ao fim: "posição atual (não muda com o período)" e "no período", com os mesmos valores do card |
-| 7.4 | Usuário sem `financiamentos:read` | Sem card; exportação igual à de antes |
+| 7.4 | Usuário sem `financiamentos:read` | Sem card; rótulo original "Saldo em aberto — Contas a Pagar"; exportação igual à de antes |
 
 ## 8. Consistência entre telas (M1)
 
@@ -117,18 +119,31 @@ Mesmo dia, sem filtros de período no Fluxo de Caixa:
 | 8.6 | Juros + amortização + atraso de uma parcela × valor pago | Iguais |
 | 8.7 | Aba "Financiamento" do veículo × custo por veículo do módulo | Iguais |
 
-## 9. Duplicidades (M2)
+## 9. Duplicidades e data de corte (M2)
 
-Preparar: lançar à mão em Contas a Pagar uma conta **pendente** e uma **paga** com o mesmo veículo, valor e mês de uma parcela.
+Segue `procedimento-duplicidades.md` (opção 3: o módulo controla o contrato a partir da data de corte).
+
+Preparar, **antes** de cadastrar o contrato, um contrato de 12 parcelas lançado à mão em Contas a Pagar, com veículo, todas no mesmo valor:
+
+- parcelas 1 a 4 **pagas**, em meses já "fechados";
+- parcela 5 **vencida e não paga**, em mês fechado;
+- parcelas 6 a 12 **pendentes**, a partir do mês aberto.
+
+Registrar o DRE e o Fluxo de Caixa dos meses das parcelas 1 a 5 (números de antes).
 
 | # | Caso | Esperado |
 |---|---|---|
-| 9.1 | Rodar `financiamentos-pre-habilitacao-readonly.sql` | As duas contas aparecem na consulta 5; nada é gravado (termina em `rollback`) |
-| 9.2 | Fluxo de Caixa no mês | Aviso no topo com link para a Conciliação no mesmo período |
-| 9.3 | Conciliação → Planilha de conferência | Uma linha por par; situação "Pendente" e "Paga"; colunas de decisão em branco |
-| 9.4 | Cancelar a conta pendente em Contas a Pagar | Some da lista, do aviso e da planilha |
-| 9.5 | Conta paga | Continua listada até a decisão do passo 5 do procedimento |
-| 9.6 | Usuário sem `financeiro:read` | Sem aviso e sem bloco na Conciliação |
+| 9.1 | Rodar `financiamentos-pre-habilitacao-readonly.sql` | As 12 contas aparecem nas consultas 2 ou 3; nada é gravado (termina em `rollback`) |
+| 9.2 | Escolher a data de corte pela regra do procedimento | Corte = vencimento da parcela 6 (primeira sem pagamento em mês aberto); a 5 fica antes do corte |
+| 9.3 | Cadastrar o contrato a partir do corte | 7 parcelas no módulo, valor financiado = saldo na data de corte, vínculo começando no corte; **nenhum** pagamento registrado |
+| 9.4 | Antes de cancelar: Fluxo de Caixa e Conciliação | Aviso no Fluxo; a planilha lista só as parcelas 6 a 12 (pendentes); nenhuma parcela anterior ao corte |
+| 9.5 | Cancelar as contas 6 a 12 em Contas a Pagar | Somem do aviso e da planilha; contas 1 a 5 intactas |
+| 9.6 | DRE dos meses das parcelas 1 a 5 | **Idêntico** aos números de antes; nenhum custo financeiro antes do corte |
+| 9.7 | Fluxo de Caixa dos meses das parcelas 1 a 5 | Idêntico; a parcela 5 continua em aberto só em Contas a Pagar, **não** aparece como parcela vencida do módulo |
+| 9.8 | Card e alerta de financiamento do Executivo | Sem parcelas vencidas do módulo (as anteriores ao corte não existem nele) |
+| 9.9 | DRE a partir do corte | Só juros e encargos do módulo; a parcela inteira não é mais despesa |
+| 9.10 | Contra-prova (só no ambiente isolado, depois desfazer): cadastrar um contrato **retroativo** com as parcelas 1 a 5 | DRE dos meses passados muda (juros somados) e as parcelas aparecem vencidas no Fluxo e no Executivo: confirma o risco que o procedimento evita |
+| 9.11 | Usuário sem `financeiro:read` | Sem aviso e sem bloco na Conciliação |
 
 ## 10. Proteções de exclusão de veículo
 
@@ -165,13 +180,26 @@ No ambiente isolado, depois dos casos acima:
 3. Rodar `database/rollback/financiamentos-116.sql`. Esperado: view, funções e permissões iguais às de antes da 116.
 4. Abrir o app: todas as telas funcionam (o código não depende da 116 nem da 117).
 
+## 13a. Casos complementares
+
+| # | Caso | Esperado |
+|---|---|---|
+| 13a.1 | Segunda empresa **sem** o módulo, no mesmo ambiente, depois de habilitar a primeira | Telas e exportações iguais às de antes; usuário de uma empresa não vê nada da outra |
+| 13a.2 | Modo Master (Portal) atuando pela empresa habilitada | Mesmo comportamento de um membro com as mesmas permissões |
+| 13a.3 | Usuário com `financeiro:read` e **sem** `financiamentos:read` | Fluxo de Caixa e Dashboard Financeiro sem financiamento, mas iguais entre si |
+| 13a.4 | Pagamento parcial permitido | A linha em aberto no Fluxo = total da parcela − valor pago |
+| 13a.5 | Parcela vencendo hoje, consultada entre 21h e meia-noite | Registrar o resultado (pendência B2 da etapa 5: a view de parcelas usa a data UTC) |
+| 13a.6 | Contas a Pagar na empresa habilitada: criar, pagar e cancelar uma conta comum | Comportamento igual ao de antes |
+| 13a.7 | Telas novas em 375 px e no modo escuro | Sem corte de texto; tabelas rolam na horizontal |
+| 13a.8 | Volume: contar vínculos e veículos da empresa | Menos de 1.000 vínculos (E4-B5) e de 500 veículos (E4-B8), ou a correção feita antes |
+
 ## 14. Critérios de aceite
 
 A homologação é aprovada quando:
 
-1. Todos os casos das seções 2 a 13 estão "ok", com evidência.
+1. Todos os casos das seções 2 a 13a estão "ok", com evidência.
 2. **Nenhuma** tela ou exportação de empresa sem o módulo mudou (seções 2 e 13).
-3. O Lucro Operacional do DRE é igual antes e depois de habilitar.
+3. O Lucro Operacional do DRE é igual antes e depois de habilitar, e os meses anteriores à data de corte não mudam (seção 9).
 4. Fluxo de Caixa e Dashboard Financeiro mostram o mesmo "A Pagar" e o mesmo "Saldo Projetado".
 5. Exportações Excel e PDF trazem os mesmos valores da tela.
 6. Nenhuma mensagem técnica (tabela, coluna, constraint, PostgREST) aparece na tela.

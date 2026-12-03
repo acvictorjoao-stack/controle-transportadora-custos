@@ -1,7 +1,7 @@
 /**
  * Etapa 8 (M2): planilha de conferência das possíveis duplicidades entre contas
  * a pagar manuais e parcelas de financiamento. É a lista de trabalho do
- * procedimento de limpeza (docs/financiamentos/procedimento-duplicidades.md):
+ * procedimento da data de corte (docs/financiamentos/procedimento-duplicidades.md):
  * uma linha por par conta × parcela, com colunas em branco para a decisão.
  * Função pura; nada é alterado no banco.
  */
@@ -33,7 +33,7 @@ export function buildFinancingDuplicatesExport(
       {
         label: 'Como decidir',
         value:
-          'Pendente e for a mesma parcela: cancelar em Contas a Pagar. Paga: não cancelar; seguir o procedimento (decisão do responsável).',
+          'Pela data de corte do contrato: conta antes do corte não se mexe; conta pendente a partir do corte é cancelada em Contas a Pagar; conta paga a partir do corte indica corte errado (rever o corte, nunca registrar o pagamento de novo no módulo).',
       },
     ],
     tableTitle: 'Pares conta a pagar × parcela',

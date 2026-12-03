@@ -50,8 +50,8 @@ export function ReconciliationFinancingDuplicates({
       {!failed && candidates.length > 0 ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            Antes de habilitar o uso do módulo, confira cada par: a planilha traz colunas para a decisão e
-            para quem fez a correção.
+            Confira cada par pela data de corte do contrato: antes do corte, a conta fica como está; a
+            partir do corte, a conta pendente é cancelada. A planilha traz colunas para a decisão.
           </p>
           <FinancingDuplicatesExportButton
             payload={buildFinancingDuplicatesExport(candidates, state.truncated)}

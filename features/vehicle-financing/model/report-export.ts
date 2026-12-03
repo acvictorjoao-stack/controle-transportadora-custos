@@ -7,6 +7,7 @@
  */
 
 import type {AnalyticsExportSection, AnalyticsExportSupplement} from '@/features/analytics-nav/types';
+import {EXECUTIVE_OPEN_BALANCE_LABELS} from '@/features/organization/dashboard/utils/executive-kpi-display';
 
 import type {DashboardFinancingResult, DreFinancingResult} from '../queries/financing-dre-queries';
 import type {Cents} from '../utils/cents';
@@ -14,6 +15,13 @@ import {resultAfterFinancingCents} from './dre-financing';
 import {formatCents} from './format';
 
 const EMPTY = '—';
+
+/**
+ * Auditoria do PR #30 (M2): com o módulo legível, o KPI de Contas a Pagar do
+ * Dashboard Executivo deixa explícito que não soma os financiamentos (eles têm
+ * card próprio). Só o rótulo muda, na tela e na exportação; o valor é o mesmo.
+ */
+export const EXECUTIVE_ACCOUNTS_PAYABLE_TITLE_WITHOUT_FINANCING = `${EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableTitle} (sem financiamentos)`;
 
 export const FINANCING_EXPORT_LABELS = {
   interest: '(−) Juros e encargos de financiamentos',

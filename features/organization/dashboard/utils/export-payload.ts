@@ -39,8 +39,12 @@ export function buildExecutiveDashboardExportPayload(input: {
   core: Pick<ExecutiveDashboardCoreData, 'period' | 'kpis' | 'topRoutes' | 'topCustomers'>;
   filterOptions: OperationalDreFilterOptions;
   supplement?: AnalyticsExportSupplement | null;
+  /** Título opcional do KPI de Contas a Pagar, igual ao da tela. Só o rótulo muda. */
+  accountsPayableTitle?: string;
 }): AnalyticsExportPayload {
   const {core, filterOptions} = input;
+  const accountsPayableTitle =
+    input.accountsPayableTitle ?? EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableTitle;
   const {kpis} = core;
   const hasOperationalData = hasExecutiveOperationalData(kpis);
   const costsOnlyMode = kpis.costsOnlyMode;
@@ -84,7 +88,7 @@ export function buildExecutiveDashboardExportPayload(input: {
         value: hasOperationalData ? kpis.completedTrips.toLocaleString('pt-BR') : EMPTY,
       },
       {
-        label: `${EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableTitle} (${EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableSubtitle})`,
+        label: `${accountsPayableTitle} (${EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableSubtitle})`,
         value: formatCurrencyBr(kpis.accountsPayable),
       },
       {

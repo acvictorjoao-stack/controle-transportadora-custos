@@ -17,19 +17,19 @@ Legenda: ✅ resolvido · 🟡 decisão pendente · ⏳ registrado para depois (
 |---|---|---|
 | Confirmação somente leitura de que o módulo segue desligado (0 linhas em `company_enabled_modules`) | ⛔ pendente com o usuário desde a etapa 6 | Rodar no painel do Supabase: `select * from public.company_enabled_modules;` |
 | Migration 116 em produção (proteções do caixa, trava de exclusão, reset HML) | ⛔ não aplicada | Seção 4 |
-| Migration 117 em produção (exclusão fora de READ COMMITTED) | ⛔ não aplicada; aplicar junto ou depois da 116 | Seção 4 |
+| Migration 117 em produção (exclusão fora de READ COMMITTED) | ⛔ não aplicada; aplicar **depois** da 116 | Seção 4 |
 | Homologação completa em ambiente isolado | ⛔ não executada; exige Docker ou projeto Supabase separado | `roteiro-homologacao.md` |
-| Procedimento de duplicidades executado para a empresa | ⛔ por empresa | `procedimento-duplicidades.md` |
-| Opção para contas manuais **pagas** (procedimento, passo 5) | 🟡 decisão do usuário | `procedimento-duplicidades.md` |
+| Procedimento de duplicidades e data de corte executado para a empresa | ⛔ por empresa | `procedimento-duplicidades.md` |
+| Tratamento das contas manuais **pagas** | ✅ decidido em 2026-12-03: opção 3 (o módulo controla o contrato a partir da data de corte; nada anterior ao corte é cadastrado, cancelado ou registrado de novo) | `procedimento-duplicidades.md` |
 
 ## 2. Pontos médios da etapa 5
 
 | Item | Situação | Como foi resolvido |
 |---|---|---|
 | **M1** — Fluxo de Caixa e Dashboard Financeiro divergiam | ✅ etapa 8 | O Dashboard Financeiro recebe a mesma origem do Fluxo de Caixa, na mesma condição (módulo habilitado e `financiamentos:read`). Resumo, contagens, vencidas, pago no mês e próximos vencimentos usam a mesma view e a mesma regra. Uma linha abaixo dos cards mostra quanto do total vem do financiamento. Sem a condição, consultas e números são idênticos aos de antes (testado). |
-| **M2** — saída em dobro com parcela lançada à mão em Contas a Pagar | ✅ ferramentas na etapa 8; 🟡 execução por empresa | SQL somente leitura de pré-habilitação, planilha de conferência na Conciliação, aviso no Fluxo de Caixa e o procedimento escrito. Nada é apagado automaticamente. |
+| **M2** — saída em dobro com parcela lançada à mão em Contas a Pagar | ✅ ferramentas e regra na etapa 8; ⛔ execução por empresa | SQL somente leitura de pré-habilitação, planilha de conferência na Conciliação, aviso no Fluxo de Caixa e o procedimento da data de corte (opção 3). Nada é apagado automaticamente; contas anteriores ao corte ficam como estão. |
 
-**Observação sobre M1:** o KPI "Contas a Pagar" do **Dashboard Executivo** continua só com Contas a Pagar, de propósito. O financiamento aparece no card próprio "Financiamentos", com parcelas vencidas e próximos vencimentos. Somar os dois no mesmo KPI contaria a parcela duas vezes na leitura do card.
+**Observação sobre M1:** o KPI "Contas a Pagar" do **Dashboard Executivo** continua só com Contas a Pagar, de propósito: o financiamento já tem o card próprio "Financiamentos". Desde a auditoria do PR #30 (achado M2), quem lê financiamentos vê o título "Saldo em aberto — Contas a Pagar (sem financiamentos)", na tela e na exportação Excel/PDF. O cálculo não mudou. Sem `financiamentos:read` (ou sem o módulo), o título é o de sempre.
 
 ## 3. Pendências de segurança
 
@@ -56,6 +56,18 @@ Só com autorização expressa, nesta ordem:
    - as permissões de `vehicle_financing_duplicate_candidates` estão certas.
 7. Aplicar a 117 do mesmo jeito. Conferir que a função `vehicle_financing_guard_vehicle_soft_delete` tem a checagem de `transaction_isolation` e o ACL `{postgres=X/postgres}`.
 8. Guardar `database/rollback/financiamentos-117.sql` e `financiamentos-116.sql`. Para reverter, a 117 sai antes da 116. Nenhuma reversão exige voltar o deploy.
+
+## 4a. Achados baixos da auditoria do PR #30 (registrados, não corrigidos)
+
+| # | Achado | Quando tratar |
+|---|---|---|
+| B1 | Exportação leva custo por km e participação sem arredondar; no PDF os números saem crus (convenção já usada nas outras seções); falta a nota "Sem depreciação" | Antes da homologação, se você quiser |
+| B2 | Janela residual da 117: se a habilitação e o primeiro contrato forem comitados durante uma transação REPEATABLE READ já aberta, a exclusão passa | Aceitar; habilitar sem sessões SQL manuais abertas |
+| B3 | Conferir, só lendo, `default_transaction_isolation` do banco e dos papéis `authenticator`, `authenticated` e `service_role` antes da 117: fora de READ COMMITTED, a 117 bloquearia toda exclusão de veículo nas empresas que usam o módulo | Antes de aplicar a 117 |
+| B4 | O cabeçalho do rollback da 116 pede reverter o código da etapa 5; não é necessário com o módulo desligado (com ele ligado, a Conciliação mostra erro no bloco de duplicidades). A 117 aplicada antes da 116 seria sobrescrita sem aviso | Antes de aplicar as migrations |
+| B5 | O aviso do Fluxo diz "N contas", mas conta pares conta × parcela | Quando houver ajuste de interface |
+| B6 | Uma RPC a mais no Dashboard Financeiro (em sequência) e no Executivo (em paralelo), para todas as empresas | Desempenho futuro |
+| B7 | O comentário do cabeçalho da 116 diz que o Dashboard Financeiro não inclui financiamento (mudou na etapa 8, com o módulo habilitado) | Só registro; migration já mesclada não é editada |
 
 ## 5. Achados baixos da etapa 4 (E4-B1 a E4-B9)
 
