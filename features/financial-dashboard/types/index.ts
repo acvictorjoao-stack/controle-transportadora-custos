@@ -1,5 +1,6 @@
 export type {
   FinancialDashboardData,
+  FinancialDashboardExternalBreakdown,
   FinancialDashboardOpenBucket,
   FinancialDashboardOverdue,
   FinancialDashboardPeriodTotals,

@@ -6,9 +6,12 @@ import {Section} from '@/components/layout/section';
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Badge} from '@/components/ui/badge';
 import {ROUTES} from '@/constants/routes/paths';
+import {analyticsFilenameBase} from '@/features/analytics-nav/utils/export-analytics';
 import {formatCurrencyBr, formatDateBr} from '@/features/financial/utils/financial-format';
 
+import {buildFinancingDuplicatesExport, DUPLICATES_EXPORT_FILENAME_PREFIX} from '../model/duplicates-export';
 import type {FinancingDuplicateCandidate, FinancingDuplicatesResult} from '../queries/financing-duplicate-queries';
+import {FinancingDuplicatesExportButton} from './financing-duplicates-export-button';
 
 export type FinancingDuplicatesState = FinancingDuplicatesResult | {error: string};
 
@@ -21,7 +24,14 @@ function candidateKey(candidate: FinancingDuplicateCandidate): string {
  * manual e a parcela de um veículo financiado. Só aponta; a correção é
  * cancelar o lançamento manual em Contas a Pagar, se for mesmo a parcela.
  */
-export function ReconciliationFinancingDuplicates({state}: {state: FinancingDuplicatesState}) {
+export function ReconciliationFinancingDuplicates({
+  state,
+  period = {},
+}: {
+  state: FinancingDuplicatesState;
+  /** Período da tela (vencimento da parcela), para o nome da planilha. */
+  period?: {dateFrom?: string; dateTo?: string};
+}) {
   const failed = 'error' in state;
   const candidates = failed ? [] : state.candidates;
 
@@ -36,6 +46,18 @@ export function ReconciliationFinancingDuplicates({state}: {state: FinancingDupl
         <Alert variant="destructive" className="mb-3">
           <AlertDescription>{state.error}</AlertDescription>
         </Alert>
+      ) : null}
+      {!failed && candidates.length > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            Antes de habilitar o uso do módulo, confira cada par: a planilha traz colunas para a decisão e
+            para quem fez a correção.
+          </p>
+          <FinancingDuplicatesExportButton
+            payload={buildFinancingDuplicatesExport(candidates, state.truncated)}
+            filenameBase={analyticsFilenameBase(DUPLICATES_EXPORT_FILENAME_PREFIX, period)}
+          />
+        </div>
       ) : null}
       {!failed ? (
         <TableContainer>

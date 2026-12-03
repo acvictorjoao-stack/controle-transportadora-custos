@@ -2,11 +2,30 @@ import type {
   AnalyticsExportColumn,
   AnalyticsExportPayload,
   AnalyticsExportRow,
+  AnalyticsExportSupplement,
 } from '../types';
 
 export const ANALYTICS_XLSX_MIME_TYPE =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const ANALYTICS_XLSX_EXTENSION = '.xlsx';
+
+/**
+ * Soma o suplemento opcional à exportação: KPIs no fim dos KPIs, seções no fim
+ * das seções. Sem suplemento (ou vazio), devolve o mesmo objeto, intocado.
+ */
+export function applyAnalyticsExportSupplement(
+  payload: AnalyticsExportPayload,
+  supplement?: AnalyticsExportSupplement | null,
+): AnalyticsExportPayload {
+  const kpis = supplement?.kpis ?? [];
+  const sections = supplement?.sections ?? [];
+  if (kpis.length === 0 && sections.length === 0) return payload;
+  return {
+    ...payload,
+    ...(kpis.length ? {kpis: [...(payload.kpis ?? []), ...kpis]} : {}),
+    ...(sections.length ? {sections: [...(payload.sections ?? []), ...sections]} : {}),
+  };
+}
 
 type AnalyticsSheetCell = string | number | null;
 

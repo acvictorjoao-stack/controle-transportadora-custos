@@ -1,5 +1,11 @@
-import type {AnalyticsExportPayload} from '@/features/analytics-nav/types';
-import {analyticsFilenameBase} from '@/features/analytics-nav/utils/export-analytics';
+import type {
+  AnalyticsExportPayload,
+  AnalyticsExportSupplement,
+} from '@/features/analytics-nav/types';
+import {
+  analyticsFilenameBase,
+  applyAnalyticsExportSupplement,
+} from '@/features/analytics-nav/utils/export-analytics';
 import {formatCurrencyBr, formatPercent} from '@/features/financial/utils/financial-format';
 import {
   formatEntityFilterScope,
@@ -30,19 +36,22 @@ function moneyOrEmpty(value: number | null): string {
  * Exportação da DRE Operacional: mesmos dados de `OperationalDreView`
  * (cards, tabela analítica, indicadores, centros de custo e custos por rota),
  * sem recalcular nada. Respeita o modo só custos (Audit #6) como a tela.
+ * `supplement` (opcional) soma KPIs e seções de integrações ao fim; sem ele,
+ * a exportação é exatamente a de sempre.
  */
 export function buildOperationalDreExportPayload(input: {
   data: OperationalDreData;
   byRoute: OperationalDreByRouteData;
   filters: OperationalDreFilters;
   filterOptions: OperationalDreFilterOptions;
+  supplement?: AnalyticsExportSupplement | null;
 }): AnalyticsExportPayload {
   const {data, byRoute, filters, filterOptions} = input;
   const {revenues, costs, result, indicators} = data;
   const costsOnlyMode = data.costsOnlyMode;
   const hideProfit = costsOnlyMode || result.operatingProfit == null;
 
-  return {
+  const payload: AnalyticsExportPayload = {
     title: 'DRE Operacional',
     kpis: [
       {label: 'Período', value: formatPeriodRangeLabel(filters) || 'Todo o período'},
@@ -149,4 +158,6 @@ export function buildOperationalDreExportPayload(input: {
       },
     ],
   };
+
+  return applyAnalyticsExportSupplement(payload, input.supplement);
 }

@@ -37,6 +37,7 @@ import {computeMonthlyFigures, splitFiguresByVehicle, type VehicleMonthlyFigures
 import type {Cents} from '../utils/cents';
 import {lastDayOfMonth} from '../utils/civil-month';
 import {type FinancingLedger, loadFinancingLedger} from './financing-queries';
+import {failFinancingRead} from './read-failure';
 
 const PAGE = 1000;
 
@@ -78,7 +79,7 @@ async function readTrips(supabase: SupabaseClient, companyId: string, dateFrom: 
     if (bounds.gte) query = query.gte('completed_at', bounds.gte);
     if (bounds.lt) query = query.lt('completed_at', bounds.lt);
     const {data, error} = await query.order('completed_at').order('id').range(from, from + PAGE - 1);
-    if (error) throw new Error(`Erro ao carregar viagens: ${error.message}`);
+    if (error) failFinancingRead('Erro ao carregar viagens', error);
     rows.push(...((data ?? []) as TripRow[]));
     if (!data || data.length < PAGE) return rows;
   }
@@ -93,7 +94,7 @@ async function readVehicles(supabase: SupabaseClient, companyId: string, ids: re
       .select('id, plate, model, branch_id')
       .eq('company_id', companyId)
       .in('id', ids.slice(k, k + 100));
-    if (error) throw new Error(`Erro ao carregar veículos: ${error.message}`);
+    if (error) failFinancingRead('Erro ao carregar veículos', error);
     rows.push(...((data ?? []) as VehicleRow[]));
   }
   return rows;

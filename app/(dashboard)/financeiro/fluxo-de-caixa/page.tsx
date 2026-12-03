@@ -10,7 +10,12 @@ import type {
   CashFlowType,
   PaginatedCashFlow,
 } from '@/features/cash-flow/types';
+import {CashFlowFinancingDuplicatesNotice} from '@/features/vehicle-financing/components/cash-flow-duplicates-notice';
 import {financingCashFlowSource} from '@/features/vehicle-financing/model/cash-flow-source';
+import {
+  getFinancingDuplicateCandidates,
+  type FinancingDuplicatesResult,
+} from '@/features/vehicle-financing/queries/financing-duplicate-queries';
 import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
 import {
   assertCompanyPermission,
@@ -64,6 +69,16 @@ export default async function FluxoDeCaixaPage({searchParams}: FluxoDeCaixaPageP
     ? [financingCashFlowSource]
     : [];
 
+  // Etapa 8 (M2): conta a pagar manual que parece parcela de financiamento
+  // soma a mesma saída duas vezes. Só com o financiamento no caixa; falha ou
+  // falta de financeiro:read = sem aviso (a Conciliação mostra o detalhe).
+  const duplicatesPromise: Promise<FinancingDuplicatesResult | null> = financing.canRead
+    ? getFinancingDuplicateCandidates(supabase, companyId, {
+        dateFrom: filters.dateFrom,
+        dateTo: filters.dateTo,
+      }).catch(() => null)
+    : Promise.resolve(null);
+
   let data: PaginatedCashFlow;
   let summary: CashFlowSummary;
   let error: string | null = null;
@@ -93,6 +108,16 @@ export default async function FluxoDeCaixaPage({searchParams}: FluxoDeCaixaPageP
     };
   }
 
+  const duplicates = await duplicatesPromise;
+  const reconciliationHref = `${ROUTES.conciliacaoFinanceira}${
+    filters.dateFrom || filters.dateTo
+      ? `?${new URLSearchParams({
+          ...(filters.dateFrom ? {dateFrom: filters.dateFrom} : {}),
+          ...(filters.dateTo ? {dateTo: filters.dateTo} : {}),
+        }).toString()}`
+      : ''
+  }`;
+
   return (
     <CashFlowList
       initialData={data}
@@ -100,6 +125,15 @@ export default async function FluxoDeCaixaPage({searchParams}: FluxoDeCaixaPageP
       initialSearch={search}
       initialFilters={filters}
       error={error}
+      notice={
+        duplicates && duplicates.candidates.length > 0 ? (
+          <CashFlowFinancingDuplicatesNotice
+            count={duplicates.candidates.length}
+            truncated={duplicates.truncated}
+            href={reconciliationHref}
+          />
+        ) : null
+      }
     />
   );
 }

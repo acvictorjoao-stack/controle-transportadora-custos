@@ -3,7 +3,9 @@
  * financial_cash_flow_lines (migration 116), com source_module
  * 'vehicle_financing' e financial_entry_id nulo. A tela do Fluxo de Caixa só
  * as inclui quando a página passa esta origem (módulo habilitado e
- * financiamentos:read); o Dashboard financeiro e a conciliação não a passam.
+ * financiamentos:read). Etapa 8 (M1): o Dashboard Financeiro passa a mesma
+ * origem, na mesma condição, para mostrar os mesmos totais do Fluxo de Caixa.
+ * A conciliação não a passa (as linhas não têm lançamento para conciliar).
  */
 
 import {ROUTES} from '@/constants/routes/paths';

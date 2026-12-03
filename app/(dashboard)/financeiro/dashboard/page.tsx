@@ -5,6 +5,8 @@ import {FinancialDashboardView} from '@/features/financial-dashboard/components'
 import {getFinancialDashboardData} from '@/features/financial-dashboard/queries';
 import type {FinancialDashboardData} from '@/features/financial-dashboard/types';
 import {getReconciliationAlertCounts} from '@/features/financial-reconciliation/loaders';
+import {financingCashFlowSource} from '@/features/vehicle-financing/model/cash-flow-source';
+import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
 import type {ReconciliationAlertCounts} from '@/features/financial-reconciliation/types';
 import {
   assertCompanyPermission,
@@ -57,8 +59,17 @@ export default async function FinanceiroDashboardPage() {
     ? getReconciliationAlertCounts(supabase, companyId).catch(() => null)
     : Promise.resolve(null);
 
+  // Financiamentos (etapa 8, M1): com o módulo habilitado e financiamentos:read,
+  // o painel soma as parcelas e os pagamentos com a mesma regra do Fluxo de
+  // Caixa, para os dois mostrarem os mesmos totais. Sem isso, nada muda.
+  const financing = await getFinancingReadContext(supabase, companyId);
+
   try {
-    data = await getFinancialDashboardData(supabase, companyId);
+    data = await getFinancialDashboardData(
+      supabase,
+      companyId,
+      financing.canRead ? {externalSources: [financingCashFlowSource]} : {},
+    );
   } catch (err) {
     error = err instanceof Error ? err.message : 'Erro ao carregar dashboard financeiro.';
   }

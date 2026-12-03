@@ -1,5 +1,11 @@
-import type {AnalyticsExportPayload} from '@/features/analytics-nav/types';
-import {analyticsFilenameBase} from '@/features/analytics-nav/utils/export-analytics';
+import type {
+  AnalyticsExportPayload,
+  AnalyticsExportSupplement,
+} from '@/features/analytics-nav/types';
+import {
+  analyticsFilenameBase,
+  applyAnalyticsExportSupplement,
+} from '@/features/analytics-nav/utils/export-analytics';
 import type {OperationalDreFilterOptions} from '@/features/dre/types';
 import {formatCurrencyBr, formatPercent} from '@/features/financial/utils/financial-format';
 
@@ -26,17 +32,20 @@ export function executiveDashboardExportFilenameBase(
  * Exportação do Dashboard Executivo: KPIs (mesmas regras de `ExecutiveKpiGrid`),
  * Top 5 Rotas e Top 5 Clientes do loader core, no escopo dos filtros da tela.
  * AP/AR seguem company-wide, rotulados como na tela.
+ * `supplement` (opcional) soma KPIs e seções de integrações ao fim; sem ele,
+ * a exportação é exatamente a de sempre.
  */
 export function buildExecutiveDashboardExportPayload(input: {
   core: Pick<ExecutiveDashboardCoreData, 'period' | 'kpis' | 'topRoutes' | 'topCustomers'>;
   filterOptions: OperationalDreFilterOptions;
+  supplement?: AnalyticsExportSupplement | null;
 }): AnalyticsExportPayload {
   const {core, filterOptions} = input;
   const {kpis} = core;
   const hasOperationalData = hasExecutiveOperationalData(kpis);
   const costsOnlyMode = kpis.costsOnlyMode;
 
-  return {
+  const payload: AnalyticsExportPayload = {
     title: 'Dashboard Executivo',
     kpis: [
       {label: 'Período', value: formatPeriodRangeLabel(core.period) || 'Todo o período'},
@@ -118,4 +127,6 @@ export function buildExecutiveDashboardExportPayload(input: {
       },
     ],
   };
+
+  return applyAnalyticsExportSupplement(payload, input.supplement);
 }

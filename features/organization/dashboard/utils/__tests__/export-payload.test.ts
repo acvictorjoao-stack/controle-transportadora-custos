@@ -343,3 +343,18 @@ describe('Audit #24 — arquivo XLSX do Executivo', () => {
     expect(flat).toContainEqual([1, 'Mateus', 4000, 1300]);
   });
 });
+
+describe('Etapa 8 — suplemento opcional da exportação do Executivo', () => {
+  it('sem suplemento o payload é idêntico; com ele, só acrescenta ao fim', async () => {
+    const {core, payload} = await loadPayload();
+    expect(buildExecutiveDashboardExportPayload({core, filterOptions: OPTIONS, supplement: null})).toEqual(payload);
+    const out = buildExecutiveDashboardExportPayload({
+      core,
+      filterOptions: OPTIONS,
+      supplement: {sections: [{title: 'Financiamentos', columns: [], rows: []}]},
+    });
+    expect(out.kpis).toEqual(payload.kpis);
+    expect(out.sections!.slice(0, (payload.sections ?? []).length)).toEqual(payload.sections ?? []);
+    expect(out.sections!.at(-1)!.title).toBe('Financiamentos');
+  });
+});

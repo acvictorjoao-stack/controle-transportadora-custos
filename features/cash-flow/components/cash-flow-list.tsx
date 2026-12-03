@@ -33,6 +33,8 @@ export interface CashFlowListProps {
   initialSearch: string;
   initialFilters: CashFlowListFilters;
   error: string | null;
+  /** Aviso opcional acima dos cards (integrações aditivas). Sem ele, nada muda. */
+  notice?: React.ReactNode;
 }
 
 function detailHref(row: CashFlowLine): string | null {
@@ -57,6 +59,7 @@ function CashFlowList({
   initialSearch,
   initialFilters,
   error,
+  notice = null,
 }: CashFlowListProps) {
   const router = useRouter();
   const [search, setSearch] = React.useState(initialSearch);
@@ -186,6 +189,8 @@ function CashFlowList({
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
+
+      {notice}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
