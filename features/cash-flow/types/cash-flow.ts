@@ -29,6 +29,31 @@ export interface CashFlowLineData {
   amount: number;
 }
 
+/**
+ * Origem opcional com linhas na view do Fluxo de Caixa sem lançamento em
+ * financial_entries (financial_entry_id nulo). Só entra quando a página a
+ * informa; sem ela, as consultas e os totais são exatamente os de sempre.
+ */
+export interface CashFlowExternalSource {
+  /** Valor de source_module na view. */
+  sourceModule: string;
+  /** Tipo da linha (filtro "Tipo" e sinal no saldo). */
+  cashFlowType: CashFlowType;
+  /** Rótulo exibido sob a descrição (a origem). */
+  originLabel: string;
+  /** Link da linha, resolvido no servidor a partir do line_id. */
+  hrefForLine: (lineId: string) => string | null;
+}
+
+export interface CashFlowExternalOrigin {
+  label: string;
+  href: string | null;
+}
+
+export interface CashFlowQueryOptions {
+  externalSources?: readonly CashFlowExternalSource[];
+}
+
 export interface CashFlowLine extends FinancialEntry {
   /** Identifica a linha: um título pode gerar várias. */
   lineId: string;
@@ -39,6 +64,8 @@ export interface CashFlowLine extends FinancialEntry {
   saida: number | null;
   signedAmount: number;
   runningBalance: number;
+  /** Linha de origem externa (sem lançamento financeiro); ausente nas demais. */
+  externalOrigin?: CashFlowExternalOrigin | null;
 }
 
 export interface PaginatedCashFlow {

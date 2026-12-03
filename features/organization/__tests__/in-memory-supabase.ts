@@ -223,6 +223,16 @@ export function createInMemorySupabase<TStorage = undefined>(
             (role?.deleted_at ?? null) === null;
           return {data: isSuperAdmin, error: null};
         }
+        case 'company_module_enabled':
+          // Migration 115: há linha em company_enabled_modules = habilitado.
+          return {
+            data: (db.tables.company_enabled_modules ?? []).some(
+              (row) =>
+                row.company_id === args.p_company_id &&
+                row.module_code === args.p_module_code,
+            ),
+            error: null,
+          };
         default:
           return {data: null, error: {code: '42883', message: `rpc ${fn} não emulada`}};
       }

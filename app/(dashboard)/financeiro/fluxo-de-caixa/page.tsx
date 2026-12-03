@@ -3,12 +3,15 @@
 import {CashFlowList} from '@/features/cash-flow/components';
 import {getCashFlowSummary, listCashFlow} from '@/features/cash-flow/queries';
 import type {
+  CashFlowExternalSource,
   CashFlowListFilters,
   CashFlowStatus,
   CashFlowSummary,
   CashFlowType,
   PaginatedCashFlow,
 } from '@/features/cash-flow/types';
+import {financingCashFlowSource} from '@/features/vehicle-financing/model/cash-flow-source';
+import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
 import {
   assertCompanyPermission,
   getCurrentCompanyId,
@@ -54,16 +57,24 @@ export default async function FluxoDeCaixaPage({searchParams}: FluxoDeCaixaPageP
     dateTo: params.dateTo,
   };
 
+  // Financiamentos (etapa 5): parcelas e pagamentos entram só com o módulo
+  // habilitado e financiamentos:read. Sem isso, a tela é exatamente a atual.
+  const financing = await getFinancingReadContext(supabase, companyId);
+  const externalSources: CashFlowExternalSource[] = financing.canRead
+    ? [financingCashFlowSource]
+    : [];
+
   let data: PaginatedCashFlow;
   let summary: CashFlowSummary;
   let error: string | null = null;
 
   try {
     const [entries, summaryData] = await Promise.all([
-      listCashFlow(supabase, {companyId, search, page, filters}),
+      listCashFlow(supabase, {companyId, search, page, filters, externalSources}),
       getCashFlowSummary(supabase, companyId, {
         dateFrom: filters.dateFrom,
         dateTo: filters.dateTo,
+        externalSources,
       }),
     ]);
 

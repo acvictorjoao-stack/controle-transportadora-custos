@@ -112,3 +112,24 @@ projeto errado se alguém linkar o CLI ao ref errado e ainda assim setar a GUC.
 ## Relação com migration 102
 
 A 102 permanece no repo como ferramenta **estreita** para o manifesto parcial documentado. Para o objetivo “base limpa + novo seed”, a **103** é a estratégia recomendada. Nenhuma das duas está autorizada para apply nesta etapa.
+
+## Financiamentos (migration 116)
+
+A 116 recria `hml_reset_company_business_data` com o corpo da 104 intacto e
+cinco blocos para o módulo de financiamentos (migration 115):
+
+- trava `FOR UPDATE` dos contratos antes dos pais;
+- pré-checa referências cross-tenant das tabelas do módulo;
+- apaga, nesta ordem: histórico → pagamentos (estornos primeiro) → parcelas →
+  vínculos de veículo → contratos (folhas da cadeia de renegociação primeiro);
+- confere que não sobrou linha do módulo na empresa.
+
+`vehicle_financing_payments` é append-only: o DELETE só passa dentro do reset
+(GUCs da 111) e só para a empresa HML. `company_enabled_modules` **não** é
+apagada — o reset não liga nem desliga o módulo.
+
+O hard-delete do manifesto de 43 IDs (102/104) não muda: a lista é fixa, de
+IDs legados sem dados do módulo; se algum veículo dela tiver vínculo, o FK
+`RESTRICT` faz a transação falhar sem apagar nada.
+
+Reversão: `database/rollback/financiamentos-116.sql` (devolve a versão da 104).

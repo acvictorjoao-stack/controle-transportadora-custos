@@ -1,11 +1,18 @@
 import {redirect} from 'next/navigation';
+import type {SupabaseClient} from '@supabase/supabase-js';
 
 import {ROUTES} from '@/constants/routes/paths';
 import {summarizeReconciliationFindings} from '@/features/financial/consistency/reconciliation';
 import {ReconciliationPage} from '@/features/financial-reconciliation/components';
 import {getFinancialReconciliationData} from '@/features/financial-reconciliation/loaders';
-import type {FinancialReconciliationData} from '@/features/financial-reconciliation/types';
+import type {FinancialReconciliationData, ReconciliationPeriod} from '@/features/financial-reconciliation/types';
 import {parseReconciliationPeriod} from '@/features/financial-reconciliation/utils/format';
+import {
+  ReconciliationFinancingDuplicates,
+  type FinancingDuplicatesState,
+} from '@/features/vehicle-financing/components/reconciliation-financing-duplicates';
+import {getFinancingDuplicateCandidates} from '@/features/vehicle-financing/queries/financing-duplicate-queries';
+import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
 import {
   assertCompanyPermission,
   getCurrentCompanyId,
@@ -14,6 +21,27 @@ import {
 
 interface ConciliacaoPageProps {
   searchParams: Promise<{dateFrom?: string; dateTo?: string}>;
+}
+
+/**
+ * Financiamentos (etapa 5): aviso de possível parcela lançada à mão em Contas a
+ * Pagar, só com o módulo habilitado e financiamentos:read. Sem isso, nada
+ * do módulo é consultado e a tela é a de sempre.
+ */
+async function loadFinancingDuplicates(
+  supabase: SupabaseClient,
+  companyId: string,
+  period: ReconciliationPeriod,
+): Promise<FinancingDuplicatesState | null> {
+  const context = await getFinancingReadContext(supabase, companyId);
+  if (!context.canRead) return null;
+  try {
+    return await getFinancingDuplicateCandidates(supabase, companyId, period);
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : 'Não foi possível conferir as possíveis duplicidades de financiamento.',
+    };
+  }
 }
 
 export default async function ConciliacaoFinanceiraPage({searchParams}: ConciliacaoPageProps) {
@@ -35,9 +63,18 @@ export default async function ConciliacaoFinanceiraPage({searchParams}: Concilia
   let data: FinancialReconciliationData;
   let error: string | null = periodError;
 
-  try {
-    data = await getFinancialReconciliationData(supabase, companyId, period);
-  } catch (err) {
+  const [reconciliation, financingDuplicates] = await Promise.all([
+    getFinancialReconciliationData(supabase, companyId, period).then(
+      (value) => ({ok: true as const, value}),
+      (reason: unknown) => ({ok: false as const, reason}),
+    ),
+    loadFinancingDuplicates(supabase, companyId, period),
+  ]);
+
+  if (reconciliation.ok) {
+    data = reconciliation.value;
+  } else {
+    const err = reconciliation.reason;
     error = err instanceof Error ? err.message : 'Erro ao carregar a conciliação financeira.';
     data = {
       findings: [],
@@ -49,5 +86,13 @@ export default async function ConciliacaoFinanceiraPage({searchParams}: Concilia
     };
   }
 
-  return <ReconciliationPage data={data} error={error} />;
+  return (
+    <ReconciliationPage
+      data={data}
+      error={error}
+      supplement={
+        financingDuplicates ? <ReconciliationFinancingDuplicates state={financingDuplicates} /> : null
+      }
+    />
+  );
 }

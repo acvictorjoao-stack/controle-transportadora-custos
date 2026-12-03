@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import {Download} from 'lucide-react';
+import type * as React from 'react';
 
 import {DataTable} from '@/components/data-display/data-table';
 import {StatCard} from '@/components/data-display/stat-card';
@@ -34,6 +35,11 @@ import {
 export interface ReconciliationPageProps {
   data: FinancialReconciliationData;
   error?: string | null;
+  /**
+   * Avisos de outros módulos, montados pela página (opcional). Ficam fora do
+   * resumo, do CSV e da contagem do selo; sem eles, a tela é a de sempre.
+   */
+  supplement?: React.ReactNode;
 }
 
 function money(value: number | null): string {
@@ -159,7 +165,7 @@ function ChecksOverview({checks}: {checks: ReconciliationCheckSummary[]}) {
   );
 }
 
-function ReconciliationPage({data, error = null}: ReconciliationPageProps) {
+function ReconciliationPage({data, error = null, supplement = null}: ReconciliationPageProps) {
   const {summary, period} = data;
   const rows = data.findings.map((finding, index) => ({finding, key: findingKey(finding, index)}));
   const current = rows.filter((row) => !row.finding.legacy);
@@ -234,6 +240,8 @@ function ReconciliationPage({data, error = null}: ReconciliationPageProps) {
           </div>
           <FindingsTable rows={current} emptyTitle="Nenhuma inconsistência atual" />
         </Section>
+
+        {supplement}
 
         {legacy.length > 0 ? (
           <Section
