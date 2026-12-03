@@ -91,7 +91,9 @@ export default async function ConciliacaoFinanceiraPage({searchParams}: Concilia
       data={data}
       error={error}
       supplement={
-        financingDuplicates ? <ReconciliationFinancingDuplicates state={financingDuplicates} /> : null
+        financingDuplicates ? (
+          <ReconciliationFinancingDuplicates state={financingDuplicates} period={period} />
+        ) : null
       }
     />
   );

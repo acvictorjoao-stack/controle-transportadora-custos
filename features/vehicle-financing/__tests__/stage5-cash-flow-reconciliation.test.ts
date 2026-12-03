@@ -544,12 +544,13 @@ describe('encaixes opcionais nas telas existentes', () => {
     expect(queries).toContain('financialFilters.sourceModule = extra.length ? undefined : base;');
   });
 
-  it('páginas montam o financiamento só com financiamentos:read; o Dashboard financeiro não', () => {
+  it('páginas montam o financiamento só com financiamentos:read (Dashboard financeiro desde a etapa 8, M1)', () => {
     const cashFlowPage = lf('app/(dashboard)/financeiro/fluxo-de-caixa/page.tsx');
     expect(cashFlowPage).toMatch(/financing\.canRead\s*\?\s*\[financingCashFlowSource\]\s*:\s*\[\]/);
     const reconciliationPage = lf('app/(dashboard)/financeiro/conciliacao/page.tsx');
     expect(reconciliationPage).toMatch(/if \(!context\.canRead\) return null;/);
-    const dashboard = lf('features/financial-dashboard/queries/financial-dashboard.ts');
-    expect(dashboard).not.toContain('externalSources');
+    // Etapa 8 (M1): o Dashboard financeiro recebe a mesma origem, na mesma condição.
+    const dashboardPage = lf('app/(dashboard)/financeiro/dashboard/page.tsx');
+    expect(dashboardPage).toMatch(/financing\.canRead\s*\?\s*\{externalSources: \[financingCashFlowSource\]\}/);
   });
 });

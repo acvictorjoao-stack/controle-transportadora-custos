@@ -8,6 +8,7 @@ import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {ROUTES} from '@/constants/routes/paths';
 import {AnalyticsExportToolbar} from '@/features/analytics-nav/components/analytics-export-toolbar';
+import type {AnalyticsExportSupplement} from '@/features/analytics-nav/types';
 import {
   formatCurrencyBr,
   formatPercent,
@@ -45,6 +46,11 @@ export interface OperationalDreViewProps {
   resultSupplement?: ReactNode;
   /** Seção opcional logo abaixo dos cards de resumo. */
   afterSummary?: ReactNode;
+  /**
+   * KPIs e seções opcionais somados ao fim da exportação (Excel/PDF), com os
+   * mesmos dados dos encaixes acima. Sem ele, a exportação fica como antes.
+   */
+  exportSupplement?: AnalyticsExportSupplement | null;
 }
 
 function formatMoney(value: number): string {
@@ -83,6 +89,7 @@ function OperationalDreView({
   error = null,
   resultSupplement = null,
   afterSummary = null,
+  exportSupplement = null,
 }: OperationalDreViewProps) {
   const {revenues, costs, result, indicators, analyticalTable, costCenterBreakdown} =
     data;
@@ -147,6 +154,7 @@ function OperationalDreView({
             byRoute,
             filters: initialFilters,
             filterOptions,
+            supplement: exportSupplement,
           })}
         />
 

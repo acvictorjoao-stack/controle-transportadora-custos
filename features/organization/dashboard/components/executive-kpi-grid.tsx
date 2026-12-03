@@ -29,6 +29,11 @@ export {EXECUTIVE_OPEN_BALANCE_LABELS};
 export interface ExecutiveKpiGridProps {
   kpis: ExecutiveDashboardKpis;
   className?: string;
+  /**
+   * Título opcional do card de Contas a Pagar (integrações que precisam deixar
+   * claro o que o valor não inclui). Só o rótulo muda; o valor é o mesmo.
+   */
+  accountsPayableTitle?: string;
 }
 
 function formatPerKm(value: number | null, hasData: boolean): string {
@@ -101,7 +106,11 @@ function OpenBalanceCard({
   );
 }
 
-function ExecutiveKpiGrid({kpis, className}: ExecutiveKpiGridProps) {
+function ExecutiveKpiGrid({
+  kpis,
+  className,
+  accountsPayableTitle = EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableTitle,
+}: ExecutiveKpiGridProps) {
   const costsOnlyMode = kpis.costsOnlyMode;
   const hasOperationalData = hasExecutiveOperationalData(kpis);
   const profitNegative =
@@ -240,7 +249,7 @@ function ExecutiveKpiGrid({kpis, className}: ExecutiveKpiGridProps) {
       >
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
           <OpenBalanceCard
-            title={EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableTitle}
+            title={accountsPayableTitle}
             value={formatCurrencyBr(kpis.accountsPayable)}
             subtitle={EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableSubtitle}
             icon={<CreditCard aria-hidden />}

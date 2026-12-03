@@ -35,6 +35,7 @@ import type {
 import {computeContractBalance} from '../services/balance';
 import {computeMonthlyFigures, splitFiguresByVehicle} from '../services/monthly-figures';
 import type {FinancingStatus} from '../types';
+import {failFinancingRead} from './read-failure';
 
 const FINANCING_COLUMNS =
   'id, title, creditor_name, supplier_id, contract_number, contract_date, first_due_date, expected_end_date, financed_amount, down_payment, installment_count, installment_amount, interest_rate, rate_period, amortization_system, allows_partial_payment, payment_allocation_rule, allocation_clause_text, vehicle_split_mode, status, notes, created_at';
@@ -49,8 +50,8 @@ const PAGE = 1000;
 /** Lista de parcelas: view da 115 sem contratos removidos (deleted_at). */
 export const INSTALLMENT_LIST_SOURCE = 'vehicle_financing_installment_status';
 
-function fail(context: string, error: {message?: string} | null): never {
-  throw new Error(`${context}: ${error?.message ?? 'erro desconhecido'}`);
+function fail(context: string, error: {message?: string | null; code?: string | null} | null): never {
+  return failFinancingRead(context, error);
 }
 
 /** Lê todas as linhas em páginas de 1000 (limite padrão do PostgREST). */

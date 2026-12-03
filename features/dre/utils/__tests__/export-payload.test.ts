@@ -315,7 +315,7 @@ describe('Audit #24 — escopo dos filtros', () => {
     expect(source).toContain('basePath={ROUTES.dashboardDre}');
     expect(source).toContain('filenameBase={operationalDreExportFilenameBase(initialFilters)}');
     expect(source).toMatch(
-      /buildOperationalDreExportPayload\(\{\s*data,\s*byRoute,\s*filters: initialFilters,\s*filterOptions,\s*\}\)/,
+      /buildOperationalDreExportPayload\(\{\s*data,\s*byRoute,\s*filters: initialFilters,\s*filterOptions,\s*supplement: exportSupplement,\s*\}\)/,
     );
   });
 });
@@ -355,5 +355,40 @@ describe('Audit #24 — arquivo XLSX da DRE', () => {
     expect(flat).toContainEqual(['Custos por Rota']);
     expect(flat).toContainEqual(['SLZ → IMP', 3, 4000, 1500, 2500, 62.5, 1.875, 5]);
     expect(flat).toContainEqual(['OPER — Operacional', 1500, 75]);
+  });
+});
+
+describe('Etapa 8 — suplemento opcional da exportação', () => {
+  it('sem suplemento (ou vazio) o payload é idêntico ao de antes', () => {
+    const base = build();
+    for (const supplement of [undefined, null, {}, {kpis: [], sections: []}]) {
+      expect(
+        buildOperationalDreExportPayload({
+          data: makeDre(),
+          byRoute: makeByRoute(),
+          filters: FILTERS,
+          filterOptions: OPTIONS,
+          supplement,
+        }),
+      ).toEqual(base);
+    }
+  });
+
+  it('com suplemento, KPIs e seções entram depois dos atuais', () => {
+    const base = build();
+    const out = buildOperationalDreExportPayload({
+      data: makeDre(),
+      byRoute: makeByRoute(),
+      filters: FILTERS,
+      filterOptions: OPTIONS,
+      supplement: {
+        kpis: [{label: 'Extra', value: '1'}],
+        sections: [{title: 'Extra', columns: [], rows: []}],
+      },
+    });
+    expect(out.kpis!.slice(0, base.kpis!.length)).toEqual(base.kpis);
+    expect(out.kpis!.at(-1)).toEqual({label: 'Extra', value: '1'});
+    expect(out.sections!.slice(0, (base.sections ?? []).length)).toEqual(base.sections ?? []);
+    expect(out.sections!.at(-1)!.title).toBe('Extra');
   });
 });

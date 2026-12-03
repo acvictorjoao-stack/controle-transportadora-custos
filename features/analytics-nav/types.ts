@@ -58,6 +58,16 @@ export interface AnalyticsExportPayload {
   sections?: AnalyticsExportSection[];
 }
 
+/**
+ * Conteúdo opcional somado a uma exportação existente (integrações aditivas):
+ * KPIs depois dos KPIs atuais e seções depois das seções atuais. Sem ele, a
+ * exportação fica exatamente como antes.
+ */
+export interface AnalyticsExportSupplement {
+  kpis?: Array<{label: string; value: string}>;
+  sections?: AnalyticsExportSection[];
+}
+
 export interface AnalyticsContextEntity {
   type: 'customer' | 'route' | 'vehicle' | 'driver' | 'branch' | 'trip';
   id: string;

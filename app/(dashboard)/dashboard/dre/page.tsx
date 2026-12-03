@@ -30,7 +30,9 @@ import {
   DreFinancingResultLines,
   type DreFinancingState,
 } from '@/features/vehicle-financing/components/dre-financing';
+import {buildDreFinancingExport} from '@/features/vehicle-financing/model/report-export';
 import {getDreFinancing} from '@/features/vehicle-financing/queries/financing-dre-queries';
+import type {AnalyticsExportSupplement} from '@/features/analytics-nav/types';
 import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
 import {todayCivilDate} from '@/lib/formatting/date';
 
@@ -57,6 +59,7 @@ async function DreViewWithFilters({
   dreError,
   resultSupplement,
   afterSummary,
+  exportSupplement,
 }: {
   companyId: string;
   dreFilters: OperationalDreFilters;
@@ -65,6 +68,7 @@ async function DreViewWithFilters({
   dreError: string | null;
   resultSupplement: React.ReactNode;
   afterSummary: React.ReactNode;
+  exportSupplement: AnalyticsExportSupplement | null;
 }) {
   const supabase = await getServerSupabaseClient();
   let dreFilterOptions: OperationalDreFilterOptions =
@@ -85,6 +89,7 @@ async function DreViewWithFilters({
       error={dreError}
       resultSupplement={resultSupplement}
       afterSummary={afterSummary}
+      exportSupplement={exportSupplement}
     />
   );
 }
@@ -150,6 +155,11 @@ export default async function DashboardDrePage({
       />
     );
   const afterSummary = financingState.kind === 'ok' ? <DreFinancingPanel state={financingState} /> : null;
+  // Etapa 8: as mesmas linhas e informações na exportação Excel/PDF.
+  const exportSupplement = buildDreFinancingExport(
+    financingState,
+    dreData.costsOnlyMode ? null : (dreData.result.operatingProfit ?? null),
+  );
 
   return (
     <PageTemplate
@@ -170,6 +180,7 @@ export default async function DashboardDrePage({
             error={dreError}
             resultSupplement={resultSupplement}
             afterSummary={afterSummary}
+            exportSupplement={exportSupplement}
           />
         }
       >
@@ -181,6 +192,7 @@ export default async function DashboardDrePage({
           dreError={dreError}
           resultSupplement={resultSupplement}
           afterSummary={afterSummary}
+          exportSupplement={exportSupplement}
         />
       </Suspense>
     </PageTemplate>

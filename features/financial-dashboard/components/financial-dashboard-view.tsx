@@ -34,6 +34,7 @@ export interface FinancialDashboardViewProps {
 }
 
 function detailHref(row: FinancialDashboardUpcomingRow): string {
+  if (row.href) return row.href;
   if (row.cashFlowType === 'recebimento') {
     return ROUTES.contasAReceberDetail(row.id);
   }
@@ -100,9 +101,14 @@ function FinancialDashboardView({data, error, reconciliation}: FinancialDashboar
       id: 'person',
       header: 'Pessoa',
       cell: (row: FinancialDashboardUpcomingRow) => (
-        <Link href={detailHref(row)} className="text-sm font-medium hover:underline">
-          {row.personName ?? '—'}
-        </Link>
+        <div className="leading-tight">
+          <Link href={detailHref(row)} className="text-sm font-medium hover:underline">
+            {row.personName ?? '—'}
+          </Link>
+          {row.originLabel ? (
+            <p className="text-xs text-muted-foreground">{row.originLabel}</p>
+          ) : null}
+        </div>
       ),
     },
     {
@@ -229,6 +235,14 @@ function FinancialDashboardView({data, error, reconciliation}: FinancialDashboar
               subtitle="Contas vencidas a pagar"
             />
           </div>
+          {data.externalBreakdown?.map((item) => (
+            <p key={item.originLabel} className="mt-3 text-xs text-muted-foreground">
+              Inclui {item.originLabel}: {formatCurrencyBr(item.aPagar)} a pagar (
+              {formatCount(item.quantidadeAPagar)} em aberto), {formatCurrencyBr(item.vencidasAPagar)}{' '}
+              vencido e {formatCurrencyBr(item.pagoMes)} pago no mês, com a mesma regra do Fluxo de
+              Caixa.
+            </p>
+          ))}
         </Section>
 
         <Section title="Próximos vencimentos">
