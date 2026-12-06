@@ -16,7 +16,7 @@ import {ROUTES} from '@/constants/routes/paths';
 import {describeTripExpenseOrigin} from '@/features/accounts-payable/utils/origin';
 import {formatCurrencyBr, formatDateBr} from '@/features/financial/utils/financial-format';
 
-import {CASH_FLOW_TYPE_LABELS} from '../constants';
+import {CASH_FLOW_RECEIPT_REVERSAL_LABEL, CASH_FLOW_TYPE_LABELS} from '../constants';
 import type {
   CashFlowLine,
   CashFlowListFilters,
@@ -99,9 +99,13 @@ function CashFlowList({
       id: 'type',
       header: 'Tipo',
       cell: (row: CashFlowLine) => (
-        <Badge variant={typeBadgeVariant(row.cashFlowType)}>
-          {CASH_FLOW_TYPE_LABELS[row.cashFlowType]}
-        </Badge>
+        row.isReceiptReversal ? (
+          <Badge variant="outline">{CASH_FLOW_RECEIPT_REVERSAL_LABEL}</Badge>
+        ) : (
+          <Badge variant={typeBadgeVariant(row.cashFlowType)}>
+            {CASH_FLOW_TYPE_LABELS[row.cashFlowType]}
+          </Badge>
+        )
       ),
     },
     {
@@ -149,7 +153,9 @@ function CashFlowList({
       header: 'Entrada',
       cell: (row: CashFlowLine) =>
         row.entrada != null ? (
-          <span className="font-financial text-success">
+          <span
+            className={`font-financial ${row.entrada < 0 ? 'text-destructive' : 'text-success'}`}
+          >
             {formatCurrencyBr(row.entrada, row.currency)}
           </span>
         ) : (
