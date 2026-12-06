@@ -226,28 +226,18 @@ describe('Fase 2.1.3 — R13: sentido das linhas do Fluxo de Caixa', () => {
     expect(findCashFlowDirectionIssues([line()])).toEqual([]);
   });
 
-  it('estorno de recebimento (negativo) cai na saída: achado de aviso com link para o título', () => {
-    const findings = findCashFlowDirectionIssues([line({line_amount: '-500.00'})]);
-    expect(findings).toEqual([
-      {
-        checkId: 'R13',
-        severity: 'warning',
-        category: 'report',
-        entityType: 'movement',
-        entityId: MOVEMENT,
-        reference: 'Frete V202600021 — 2026-11-05',
-        expected: null,
-        actual: -500,
-        details: {
-          reason: 'receipt_reversal_shown_as_outflow',
-          financial_entry_id: ENTRY,
-          movement_date: '2026-11-05',
-          line_id: MOVEMENT,
-        },
-        legacy: false,
-      },
-    ]);
-    expect(reconciliationFindingHref(findings[0])).toBe(`/financeiro/contas-a-receber/${ENTRY}`);
+  it('estorno de recebimento (negativo) fica na Entrada como "Estorno de recebimento": nenhum achado', () => {
+    expect(findCashFlowDirectionIssues([line({line_amount: '-500.00'})])).toEqual([]);
+  });
+
+  it('recebimento com estorno parcial e depois o restante (total): nenhum achado', () => {
+    expect(
+      findCashFlowDirectionIssues([
+        line({line_amount: '5000.00'}),
+        line({line_amount: '-2000.00'}),
+        line({line_amount: '-3000.00'}),
+      ]),
+    ).toEqual([]);
   });
 
   it('pagamento (despesa) e linhas em aberto não entram', () => {

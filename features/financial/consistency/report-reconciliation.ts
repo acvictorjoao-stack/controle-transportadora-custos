@@ -6,7 +6,7 @@
  * eles discordam. Os dados vêm de `loaders/reconciliation-report-loader.ts`.
  */
 
-import {getCashFlowSignedLineAmount, getCashFlowType} from '@/features/cash-flow/utils/cash-flow-mappers';
+import {getCashFlowLineColumns, getCashFlowType} from '@/features/cash-flow/utils/cash-flow-mappers';
 
 import {
   checkAdvanceNotInDre,
@@ -144,9 +144,11 @@ export interface CashFlowLineInput {
 
 /**
  * O total do período fecha por construção (resumo e lista somam as mesmas
- * linhas). O que falha é o sentido: o estorno de recebimento chega com valor
- * negativo e o mapeamento da tela (`mapCashFlowLine`) o mostra na coluna de
- * saída. Cada linha nessa situação vira um achado, até a tela ser corrigida.
+ * linhas). O que se confere é o sentido: o estorno de recebimento chega com
+ * valor negativo e deve aparecer na coluna Entrada (negativo, rotulado como
+ * "Estorno de recebimento"), não em Saída. Usa a mesma regra de colunas da
+ * tela (`getCashFlowLineColumns`); qualquer linha de recebimento que ela
+ * mande para Saída vira um achado.
  */
 export function findCashFlowDirectionIssues(lines: CashFlowLineInput[]): ReconciliationFinding[] {
   const check = getReconciliationCheck('R13');
@@ -159,8 +161,7 @@ export function findCashFlowDirectionIssues(lines: CashFlowLineInput[]): Reconci
       entryType: line.entry_type,
     } as Parameters<typeof getCashFlowType>[0]);
     if (type !== 'recebimento' || amount >= 0) continue;
-    const signed = getCashFlowSignedLineAmount(type, amount);
-    if (signed >= 0) continue;
+    if (getCashFlowLineColumns(type, 'paid', amount).saida == null) continue;
     findings.push({
       checkId: check.id,
       severity: 'warning',

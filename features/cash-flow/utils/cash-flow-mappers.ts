@@ -1,6 +1,6 @@
 import {ACCOUNTS_PAYABLE_SOURCE_MODULE} from '@/features/accounts-payable/constants';
 import {ACCOUNTS_RECEIVABLE_SOURCE_MODULE} from '@/features/accounts-receivable/constants';
-import type {FinancialEntry} from '@/features/financial/types';
+import type {FinancialEntry, FinancialEntryStatus} from '@/features/financial/types';
 import {getReceivableBalance} from '@/features/financial/utils/receivable-balance';
 
 import type {
@@ -54,13 +54,55 @@ export function getCashFlowSignedLineAmount(
   return 0;
 }
 
+/**
+ * Estorno de recebimento: linha de recebimento, baixada, com valor negativo.
+ * Na view `financial_cash_flow_lines` só o movimento `receipt_reversal` produz
+ * essa combinação (linhas em aberto e baixas sem movimento nunca são negativas).
+ */
+export function isReceiptReversalLine(
+  type: CashFlowType | null,
+  status: FinancialEntryStatus,
+  lineAmount: number,
+): boolean {
+  return type === 'recebimento' && status === 'paid' && lineAmount < 0;
+}
+
+export interface CashFlowLineColumns {
+  entrada: number | null;
+  saida: number | null;
+  signedAmount: number;
+  isReceiptReversal: boolean;
+}
+
+/**
+ * Coluna em que a linha aparece. O estorno de recebimento fica na coluna
+ * Entrada com valor negativo (ele desfaz uma entrada, não é uma saída); o
+ * valor com sinal e o saldo acumulado não mudam.
+ */
+export function getCashFlowLineColumns(
+  type: CashFlowType | null,
+  status: FinancialEntryStatus,
+  lineAmount: number,
+): CashFlowLineColumns {
+  const signedAmount = getCashFlowSignedLineAmount(type, lineAmount);
+  if (isReceiptReversalLine(type, status, lineAmount)) {
+    return {entrada: signedAmount, saida: null, signedAmount, isReceiptReversal: true};
+  }
+  return {
+    entrada: signedAmount >= 0 ? signedAmount : null,
+    saida: signedAmount < 0 ? Math.abs(signedAmount) : null,
+    signedAmount,
+    isReceiptReversal: false,
+  };
+}
+
 export function mapCashFlowLine(
   entry: FinancialEntry,
   line: CashFlowLineData,
   runningBalance: number,
 ): CashFlowLine {
   const cashFlowType = getCashFlowType(entry) ?? 'pagamento';
-  const signedAmount = getCashFlowSignedLineAmount(cashFlowType, line.amount);
+  const columns = getCashFlowLineColumns(cashFlowType, line.status, line.amount);
 
   return {
     ...entry,
@@ -69,9 +111,10 @@ export function mapCashFlowLine(
     cashFlowType,
     personName: getCashFlowPerson(entry),
     movementDate: line.movementDate,
-    entrada: signedAmount >= 0 ? signedAmount : null,
-    saida: signedAmount < 0 ? Math.abs(signedAmount) : null,
-    signedAmount,
+    entrada: columns.entrada,
+    saida: columns.saida,
+    signedAmount: columns.signedAmount,
+    isReceiptReversal: columns.isReceiptReversal,
     runningBalance,
   };
 }
@@ -99,7 +142,7 @@ export function mapExternalCashFlowLine(
   source: CashFlowExternalSource,
   runningBalance: number,
 ): CashFlowLine {
-  const signedAmount = getCashFlowSignedLineAmount(source.cashFlowType, row.amount);
+  const columns = getCashFlowLineColumns(source.cashFlowType, row.status, row.amount);
   const entry: FinancialEntry = {
     id: row.lineId,
     companyId: row.companyId,
@@ -159,9 +202,10 @@ export function mapExternalCashFlowLine(
     personName:
       source.cashFlowType === 'recebimento' ? (row.client ?? null) : (row.supplier ?? null),
     movementDate: row.movementDate,
-    entrada: signedAmount >= 0 ? signedAmount : null,
-    saida: signedAmount < 0 ? Math.abs(signedAmount) : null,
-    signedAmount,
+    entrada: columns.entrada,
+    saida: columns.saida,
+    signedAmount: columns.signedAmount,
+    isReceiptReversal: columns.isReceiptReversal,
     runningBalance,
     externalOrigin: {label: source.originLabel, href: source.hrefForLine(row.lineId)},
   };

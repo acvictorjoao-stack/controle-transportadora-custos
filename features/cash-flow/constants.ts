@@ -23,6 +23,9 @@ export const CASH_FLOW_TYPE_LABELS: Record<(typeof CASH_FLOW_TYPES)[number], str
   pagamento: 'Pagamento',
 };
 
+/** Rótulo do tipo para a linha de estorno de recebimento (valor negativo em Entrada). */
+export const CASH_FLOW_RECEIPT_REVERSAL_LABEL = 'Estorno de recebimento';
+
 export const CASH_FLOW_STATUS_LABELS: Record<(typeof CASH_FLOW_STATUSES)[number], string> = {
   pending: 'Em aberto',
   paid: 'Pago / Recebido',

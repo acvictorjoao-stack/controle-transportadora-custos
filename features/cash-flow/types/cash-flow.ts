@@ -63,6 +63,8 @@ export interface CashFlowLine extends FinancialEntry {
   entrada: number | null;
   saida: number | null;
   signedAmount: number;
+  /** Estorno de recebimento: exibido na coluna Entrada, com valor negativo. */
+  isReceiptReversal: boolean;
   runningBalance: number;
   /** Linha de origem externa (sem lançamento financeiro); ausente nas demais. */
   externalOrigin?: CashFlowExternalOrigin | null;
