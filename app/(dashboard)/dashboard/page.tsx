@@ -118,13 +118,14 @@ async function ExecutiveSecondaryPanels({
     getExecutiveDashboardSecondary(supabase, companyId, core),
     financingLoad,
   ]);
+  const today = todayCivilDate();
   const financingAlert =
     financing.data?.kind === 'ok'
       ? buildOverdueFinancingAlert(
           financing.data.position.overdue,
           formatCents,
           `${ROUTES.financiamentosParcelas}?aba=vencidas`,
-          todayCivilDate(),
+          today,
         )
       : null;
   const alerts = financingAlert ? [financingAlert, ...secondary.alerts] : secondary.alerts;
@@ -136,7 +137,7 @@ async function ExecutiveSecondaryPanels({
         compact
       />
       <OperationalAlertsCard alerts={alerts} filters={core.period} />
-      <DashboardFinancingCard data={financing.data} failed={financing.failed} />
+      <DashboardFinancingCard data={financing.data} failed={financing.failed} today={today} />
     </>
   );
 }

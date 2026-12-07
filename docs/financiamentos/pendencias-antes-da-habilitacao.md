@@ -9,6 +9,30 @@ Registro único do que falta, do que foi resolvido e do que depende de decisão,
 - migrations 116 e 117 **não aplicadas** em nenhum ambiente além do PostgreSQL local descartável;
 - o código na `main` funciona sem a 116 e sem a 117.
 
+## Atualização de 2026-12-07: auditoria de prontidão comercial
+
+**Estado em produção:**
+- migrations 115, 116 e 117 aplicadas (116 e 117 em 2026-12-06);
+- módulo habilitado só na `primeira-empresa` (homologação);
+- `main` `733b79a` publicada (PR #32).
+
+**Achados da auditoria e situação:**
+
+| # | Achado | Situação |
+|---|---|---|
+| A1 | Financeiro de empresa criada depois da 115 nascia sem `financiamentos:*` | ✅ migration 118: nasce com read, create e update (sem delete); os papéis Financeiro existentes ficam com read, create e update e perdem o delete dado pela 115. ⛔ **Não aplicada em produção** |
+| A2 / E4-B9 | Pagamento com data futura e estorno futuro ou anterior ao pagamento | ✅ app recusa. ✅ migration 118 recusa no banco. ⛔ **Não aplicada em produção** |
+| P5 / B2 (etapa 5) | Views calculavam "vencida" em UTC | ✅ migration 118 (o app já usava a data de São Paulo). ⛔ **Não aplicada em produção** |
+| M1 | Exportação da Rentabilidade por Veículo sem financiamento | ✅ app |
+| — | Aviso de `key` do React na Rentabilidade por Veículo | ✅ app |
+| — | Card "Parcelas vencidas" sempre vermelho | ✅ app: mesma severidade do alerta |
+| M2 | Habilitação só por SQL, sem tela | 🟡 procedimento em `ativacao-e-desativacao.md`; tela no Master fica para depois |
+| M4 | Sem quitação antecipada e renegociação | 🟡 limitação comercial documentada |
+
+**Documentação comercial:** veja o `README.md` desta pasta.
+
+> O estado descrito abaixo é o da etapa 8 (2026-12-03) e fica como histórico.
+
 Legenda: ✅ resolvido · 🟡 decisão pendente · ⏳ registrado para depois (não bloqueia) · ⛔ bloqueia a habilitação.
 
 ## 1. Bloqueios da habilitação

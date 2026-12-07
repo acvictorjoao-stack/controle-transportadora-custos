@@ -9,6 +9,7 @@
 import type {AnalyticsExportSection, AnalyticsExportSupplement} from '@/features/analytics-nav/types';
 import {EXECUTIVE_OPEN_BALANCE_LABELS} from '@/features/organization/dashboard/utils/executive-kpi-display';
 
+import type {ProfitabilityFinancingColumns} from '../queries/financing-cost-queries';
 import type {DashboardFinancingResult, DreFinancingResult} from '../queries/financing-dre-queries';
 import type {Cents} from '../utils/cents';
 import {resultAfterFinancingCents} from './dre-financing';
@@ -213,6 +214,101 @@ export function buildDashboardFinancingExport(
     sections: [
       {title: 'Financiamentos — posição atual (não muda com o período)', columns: INDICATOR_COLUMNS, rows: positionRows},
       {title: 'Financiamentos — no período', columns: INDICATOR_COLUMNS, rows: periodRows},
+    ],
+  };
+}
+
+/** Estado do painel de financiamentos da Rentabilidade por Veículo, como a página o resolve. */
+export type ProfitabilityFinancingExportState =
+  | {kind: 'ok'; data: ProfitabilityFinancingColumns}
+  | {kind: 'cost-center'}
+  | {kind: 'error'};
+
+const PROFITABILITY_COLUMNS = [
+  {id: 'vehicle', header: 'Veículo'},
+  {id: 'profit', header: 'Lucro Operacional (R$)'},
+  {id: 'financial', header: 'Custo financeiro (R$)'},
+  {id: 'allocated', header: 'Rateado às viagens (R$)'},
+  {id: 'unallocated', header: 'Não rateado (R$)'},
+  {id: 'result', header: 'Resultado após custos financeiros (R$)'},
+  {id: 'margin', header: 'Margem após custos financeiros (%)'},
+  {id: 'costPerKm', header: 'Custo total/km (R$)'},
+  {id: 'amortization', header: 'Amortização programada (R$)'},
+  {id: 'paidAmortization', header: 'Amortização paga (R$)'},
+  {id: 'cashPerKm', header: 'Parcelas programadas/km (ref.) (R$)'},
+];
+
+const PROFITABILITY_SECTION = 'Financiamentos: custo financeiro por veículo';
+
+/** Centavos por km (fracionário) em reais com 4 casas, como na tela. */
+function reaisPerKm(cents: number | null): number | string {
+  return cents === null ? EMPTY : Math.round(cents * 100) / 10_000;
+}
+
+function roundedPercent(value: number | null): number | string {
+  return value === null ? EMPTY : Math.round(value * 10) / 10;
+}
+
+/**
+ * Rentabilidade por Veículo: as colunas do painel de financiamentos (etapa 6)
+ * na exportação Excel/PDF, com os mesmos números da tela. Sem linhas (nenhum
+ * custo de financiamento no período), nada muda na exportação, como na tela.
+ */
+export function buildProfitabilityFinancingExport(state: ProfitabilityFinancingExportState | null): AnalyticsExportSupplement | null {
+  if (!state) return null;
+  if (state.kind === 'cost-center') return {sections: [noteSection(PROFITABILITY_SECTION, NOTES.costCenter)]};
+  if (state.kind === 'error') return {sections: [noteSection(PROFITABILITY_SECTION, NOTES.error)]};
+
+  const {data} = state;
+  if (data.rows.length === 0) return null;
+
+  const rows: AnalyticsExportSection['rows'] = data.rows.map((r) => ({
+    vehicle: r.label,
+    profit: reais(r.operationalProfitCents),
+    financial: reais(r.financialCostCents),
+    allocated: reais(r.allocatedCents),
+    unallocated: reais(r.unallocatedCents),
+    result: reais(r.resultAfterFinancingCents),
+    margin: roundedPercent(r.marginAfterFinancingPercent),
+    costPerKm: reaisPerKm(r.totalCostPerKmCents),
+    amortization: reais(r.amortizationCents),
+    paidAmortization: reais(r.paidAmortizationCents),
+    cashPerKm: reaisPerKm(r.cashReferencePerKmCents),
+  }));
+
+  const notes: AnalyticsExportSection['rows'] = [
+    {
+      line: 'Total do custo financeiro no período',
+      value: reais(data.totals.financialCostCents),
+      note: `Rateado ${formatCents(data.totals.allocatedCents)} · não rateado ${formatCents(data.totals.unallocatedCents)}`,
+    },
+    {
+      line: 'Amortização paga no período',
+      value: reais(data.totals.paidAmortizationCents),
+      note: 'Fora do resultado: principal quitado (menos estornos), reduziu o saldo devedor; não é despesa',
+    },
+    {
+      line: 'Amortização programada no período',
+      value: reais(data.totals.amortizationCents),
+      note: 'Fora do resultado: principal das parcelas que vencem no período, pagas ou não; não é caixa',
+    },
+    {
+      line: 'Parcelas programadas/km',
+      value: EMPTY,
+      note: 'Só referência, não é caixa. Custo financeiro = juros e encargos (mês da parcela) + multa e mora (mês do pagamento). Sem depreciação.',
+    },
+  ];
+  if (data.totals.noVehicleCents > 0) {
+    notes.push({line: 'Meses sem veículo vigente no contrato', value: reais(data.totals.noVehicleCents), note: 'Não pertencem a nenhum veículo'});
+  }
+  if (!data.includesUnallocated) notes.push({line: NOTES.filtered, value: EMPTY, note: ''});
+  if (data.includesUnallocated && data.partialMonths) notes.push({line: NOTES.partialDre, value: EMPTY, note: ''});
+
+  return {
+    kpis: [{label: 'Custo financeiro dos financiamentos', value: formatCents(data.totals.financialCostCents)}],
+    sections: [
+      {title: PROFITABILITY_SECTION, columns: PROFITABILITY_COLUMNS, rows},
+      {title: 'Financiamentos: totais e observações', columns: LINE_COLUMNS, rows: notes},
     ],
   };
 }

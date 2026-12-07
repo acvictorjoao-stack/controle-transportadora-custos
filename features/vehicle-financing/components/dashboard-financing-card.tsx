@@ -6,6 +6,7 @@ import {buttonVariants} from '@/components/ui/button';
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from '@/components/ui/card';
 import {ROUTES} from '@/constants/routes/paths';
 
+import {overdueFinancingSeverity} from '../model/dre-financing';
 import {formatCents} from '../model/format';
 import type {DashboardFinancingResult} from '../queries/financing-dre-queries';
 
@@ -26,12 +27,13 @@ function Indicator({
   title: string;
   value: React.ReactNode;
   hint?: React.ReactNode;
-  tone?: 'critical';
+  tone?: 'critical' | 'warning';
 }) {
+  const toneClass = tone === 'critical' ? 'text-destructive' : tone === 'warning' ? 'text-warning' : '';
   return (
     <div className="rounded-lg border border-border bg-card px-3.5 py-3">
       <p className="text-xs text-muted-foreground">{title}</p>
-      <p className={`font-financial text-lg font-semibold tabular-nums ${tone === 'critical' ? 'text-destructive' : ''}`}>{value}</p>
+      <p className={`font-financial text-lg font-semibold tabular-nums ${toneClass}`}>{value}</p>
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
@@ -42,7 +44,16 @@ function Indicator({
  * Os indicadores atuais do Dashboard não mudam: este card é somado abaixo
  * deles, só com o módulo habilitado, financiamentos:read e contratos.
  */
-export function DashboardFinancingCard({data, failed = false}: {data: DashboardFinancingResult | null; failed?: boolean}) {
+export function DashboardFinancingCard({
+  data,
+  failed = false,
+  today,
+}: {
+  data: DashboardFinancingResult | null;
+  failed?: boolean;
+  /** Data civil de São Paulo: a cor das vencidas segue a severidade do alerta (até 30 dias, Atenção). */
+  today?: string;
+}) {
   if (!failed && (!data || data.kind === 'none')) return null;
 
   const header = (
@@ -106,7 +117,7 @@ export function DashboardFinancingCard({data, failed = false}: {data: DashboardF
               title="Parcelas vencidas"
               value={formatCents(position.overdue.cents)}
               hint={position.overdue.count === 0 ? 'nenhuma parcela vencida' : count(position.overdue.count, 'parcela', 'parcelas')}
-              tone={position.overdue.count > 0 ? 'critical' : undefined}
+              tone={position.overdue.count > 0 ? overdueFinancingSeverity(position.overdue.oldestDueDate, today) : undefined}
             />
             <Indicator
               title="Próximos vencimentos (30 dias)"
