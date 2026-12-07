@@ -51,10 +51,11 @@ export function VehicleCostView({report, years, error}: VehicleCostViewProps) {
     (acc, r) => ({
       financial: acc.financial + r.financialCostCents,
       amortization: acc.amortization + r.amortizationCents,
+      paidAmortization: acc.paidAmortization + r.paidAmortizationCents,
       unallocated: acc.unallocated + r.unallocatedCents,
       km: acc.km + r.km,
     }),
-    {financial: 0, amortization: 0, unallocated: 0, km: 0},
+    {financial: 0, amortization: 0, paidAmortization: 0, unallocated: 0, km: 0},
   );
 
   const num = (id: keyof Row, header: string, render: (r: Row) => React.ReactNode) => ({
@@ -78,7 +79,8 @@ export function VehicleCostView({report, years, error}: VehicleCostViewProps) {
     },
     {id: 'month', header: 'Mês', className: 'whitespace-nowrap', cell: (r: Row) => formatMonthLabel(r.month)},
     num('financialCostCents', 'Custo financeiro', (r) => formatCents(r.financialCostCents)),
-    num('amortizationCents', 'Amortização', (r) => formatCents(r.amortizationCents)),
+    num('amortizationCents', 'Amortização programada', (r) => formatCents(r.amortizationCents)),
+    num('paidAmortizationCents', 'Amortização paga', (r) => formatCents(r.paidAmortizationCents)),
     num('installmentTotalCents', 'Parcelas do mês', (r) => formatCents(r.installmentTotalCents)),
     num('km', 'Km do mês', (r) => (
       <span title={`Odômetro ${km(r.odometerKm)} · planejado ${km(r.plannedKm)} · ${r.tripCount} viagem(ns)`}>
@@ -95,7 +97,7 @@ export function VehicleCostView({report, years, error}: VehicleCostViewProps) {
         formatCents(0)
       ),
     ),
-    num('cashReferencePerKmCents', 'Caixa/km (ref.)', (r) => perKm(r.cashReferencePerKmCents)),
+    num('cashReferencePerKmCents', 'Parcelas programadas/km (ref.)', (r) => perKm(r.cashReferencePerKmCents)),
   ];
 
   const trailColumns = [
@@ -192,7 +194,12 @@ export function VehicleCostView({report, years, error}: VehicleCostViewProps) {
 
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard title="Custo financeiro" value={formatCents(totals.financial)} subtitle="Juros, encargos, multa e mora" icon={<Wallet />} />
-            <StatCard title="Amortização" value={formatCents(totals.amortization)} subtitle="Reduz o saldo; não é custo" icon={<CalendarRange />} />
+            <StatCard
+              title="Amortização paga"
+              value={formatCents(totals.paidAmortization)}
+              subtitle={`Reduziu o saldo devedor · programada ${formatCents(totals.amortization)}; não é custo`}
+              icon={<CalendarRange />}
+            />
             <StatCard
               title="Não rateado"
               value={formatCents(totals.unallocated)}
@@ -214,8 +221,8 @@ export function VehicleCostView({report, years, error}: VehicleCostViewProps) {
             <CardContent className="space-y-3">
               <p className="text-sm text-muted-foreground">
                 Cada mês usa só o próprio km: viagens concluídas no mês (odômetro; sem odômetro, km planejado). A divisão entre
-                veículos segue os percentuais vigentes no último dia do mês. &quot;Caixa/km&quot; é só referência (parcela inteira) e
-                nunca entra no resultado. Sem depreciação.
+                veículos segue os percentuais vigentes no último dia do mês. &quot;Parcelas programadas/km&quot; é só referência
+                (parcela inteira, paga ou não), não é caixa e nunca entra no resultado. Sem depreciação.
               </p>
               {report.usesPlannedKm && (
                 <p className="text-xs text-warning">Há meses com km planejado (viagens sem odômetro): o rateio é menos preciso.</p>

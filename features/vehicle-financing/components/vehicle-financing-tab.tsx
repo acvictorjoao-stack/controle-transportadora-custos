@@ -96,9 +96,9 @@ export function VehicleFinancingTab({vehicleId, summary, error}: VehicleFinancin
           subtitle="Parte do veículo: juros, encargos, multa e mora"
         />
         <StatCard
-          title={`Amortização em ${summary.year}`}
-          value={formatCents(summary.yearAmortizationCents)}
-          subtitle="Reduz o saldo; não é custo"
+          title={`Amortização paga em ${summary.year}`}
+          value={formatCents(summary.yearPaidAmortizationCents)}
+          subtitle={`Reduziu o saldo; não é custo · programada ${formatCents(summary.yearAmortizationCents)}`}
         />
       </div>
       <TableContainer>

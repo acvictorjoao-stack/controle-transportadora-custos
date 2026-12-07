@@ -7,7 +7,11 @@
  *   mês (decisão 1: mês de vencimento) + encargos de atraso pagos no mês
  *   (decisão 5). O estorno de um encargo de atraso corrige o mês do pagamento
  *   estornado, como na view vehicle_financing_monthly_cost.
- * - Amortização do mês: principal das parcelas com competência no mês.
+ * - Amortização PROGRAMADA do mês: principal das parcelas com competência no
+ *   mês, pagas ou não. Não é caixa e não diz quanto o saldo devedor caiu.
+ * - Amortização PAGA do mês: principal efetivamente aplicado pelos pagamentos
+ *   com payment_date no mês, menos estornos (o estorno sai na data do próprio
+ *   estorno, como o caixa). É o que reduziu o saldo devedor.
  *
  * Parcelas sem composição não geram custo nem amortização: o total delas fica
  * em `unknownCompositionCents` (decisão 2). Parcelas canceladas e contratos
@@ -37,7 +41,10 @@ export interface MonthlyFinancingFigures {
   lateChargesCents: Cents;
   /** juros + encargos + encargos de atraso */
   financialCostCents: Cents;
+  /** Amortização PROGRAMADA: principal das parcelas com competência no mês. */
   amortizationCents: Cents;
+  /** Amortização PAGA: principal aplicado pelos pagamentos do mês, menos estornos. */
+  paidPrincipalCents: Cents;
   /** Soma das parcelas com competência no mês (base do "custo de caixa" de referência). */
   installmentTotalCents: Cents;
   unknownCompositionCents: Cents;
@@ -55,6 +62,7 @@ function emptyFigures(financingId: string, month: string): MonthlyFinancingFigur
     lateChargesCents: 0,
     financialCostCents: 0,
     amortizationCents: 0,
+    paidPrincipalCents: 0,
     installmentTotalCents: 0,
     unknownCompositionCents: 0,
     installments: [],
@@ -104,7 +112,10 @@ export function computeMonthlyFigures(input: {
     const sign = pay.kind === 'payment' ? 1 : -1;
 
     // Caixa: na data do próprio movimento.
-    bucket(inst.financingId, competenceMonth(pay.paymentDate)).cashOutCents += sign * pay.amountCents;
+    const cashBucket = bucket(inst.financingId, competenceMonth(pay.paymentDate));
+    cashBucket.cashOutCents += sign * pay.amountCents;
+    // Amortização paga: principal aplicado, na data do próprio movimento.
+    cashBucket.paidPrincipalCents += sign * pay.appliedPrincipalCents;
 
     // Encargo de atraso: mês do pagamento; o estorno corrige o mês do pagamento estornado.
     if (pay.lateChargesCents !== 0) {
@@ -170,6 +181,7 @@ export function splitFiguresByVehicle(
         lateChargesCents: f.lateChargesCents,
         financialCostCents: f.financialCostCents,
         amortizationCents: f.amortizationCents,
+        paidPrincipalCents: f.paidPrincipalCents,
         installmentTotalCents: f.installmentTotalCents,
         unknownCompositionCents: f.unknownCompositionCents,
         installments: f.installments,
@@ -182,6 +194,7 @@ export function splitFiguresByVehicle(
     const charges = split(f.chargesCents);
     const late = split(f.lateChargesCents);
     const amortization = split(f.amortizationCents);
+    const paidPrincipal = split(f.paidPrincipalCents);
     const total = split(f.installmentTotalCents);
     const unknown = split(f.unknownCompositionCents);
     active.forEach((link, k) => {
@@ -195,6 +208,7 @@ export function splitFiguresByVehicle(
         lateChargesCents: late[k]!,
         financialCostCents: interest[k]! + charges[k]! + late[k]!,
         amortizationCents: amortization[k]!,
+        paidPrincipalCents: paidPrincipal[k]!,
         installmentTotalCents: total[k]!,
         unknownCompositionCents: unknown[k]!,
         installments: f.installments,

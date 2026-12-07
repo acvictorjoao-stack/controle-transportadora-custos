@@ -143,7 +143,10 @@ export interface FinancingMonthTotals {
   chargesCents: Cents;
   lateChargesCents: Cents;
   financialCostCents: Cents;
+  /** Amortização programada (competência). */
   amortizationCents: Cents;
+  /** Amortização paga (data do pagamento, menos estornos). */
+  paidPrincipalCents: Cents;
   installmentTotalCents: Cents;
   unknownCompositionCents: Cents;
   cashOutCents: Cents;

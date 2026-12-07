@@ -283,7 +283,7 @@ describe('Dashboard: card Financiamentos', () => {
     expect(p.monthlyInstallmentsCents).toBe(i(1));
     expect(p.outstandingPrincipalCents).toBe(6_000_000 - s.schedule[0]!.principalCents!);
     expect(p.remainingNominalUnknownCents).toBe(0);
-    expect(p.overdue).toEqual({count: 2, cents: i(2) + i(3)});
+    expect(p.overdue).toEqual({count: 2, cents: i(2) + i(3), oldestDueDate: s.schedule[1]!.dueDate});
     expect(p.upcoming30).toEqual({count: 1, cents: i(4)});
   });
 
@@ -322,7 +322,7 @@ describe('Dashboard: card Financiamentos', () => {
     expect(buildDashboardFinancingPeriod(d, {totalCosts: 0, totalKm: 0}).financialCostPerKmCents).toBeNull();
   });
 
-  it('alerta "parcela de financiamento vencida" é Crítico e só aparece com parcela vencida', () => {
+  it('alerta "parcela de financiamento vencida" sem data de referência é Crítico e só aparece com parcela vencida', () => {
     const money = (c: number) => `R$ ${(c / 100).toFixed(2)}`;
     expect(buildOverdueFinancingAlert({count: 0, cents: 0}, money, '/x')).toBeNull();
     const alert = buildOverdueFinancingAlert({count: 2, cents: 12_345}, money, '/financeiro/financiamentos/parcelas?aba=vencidas');

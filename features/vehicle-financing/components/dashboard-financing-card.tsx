@@ -56,7 +56,7 @@ export function DashboardFinancingCard({data, failed = false}: {data: DashboardF
         </Link>
       </div>
       <CardDescription>
-        Custo financeiro fora do Lucro Operacional. Amortização reduz o saldo e não é despesa. Sem depreciação.
+        Custo financeiro fora do Lucro Operacional. Amortização não é despesa: só a paga reduz o saldo devedor. Sem depreciação.
       </CardDescription>
     </CardHeader>
   );
@@ -132,7 +132,11 @@ export function DashboardFinancingCard({data, failed = false}: {data: DashboardF
                   value={formatCents(period.interestAndChargesCents)}
                   hint={period.lateChargesCents !== 0 ? `+ ${formatCents(period.lateChargesCents)} de encargos de atraso` : 'mês de vencimento da parcela'}
                 />
-                <Indicator title="Amortização" value={formatCents(period.amortizationCents)} hint="fora do resultado" />
+                <Indicator
+                  title="Amortização paga"
+                  value={formatCents(period.paidAmortizationCents)}
+                  hint={`fora do resultado · programada ${formatCents(period.amortizationCents)}`}
+                />
                 <Indicator title="Custo financeiro médio por km" value={perKm(period.financialCostPerKmCents)} />
                 <Indicator
                   title="Participação no custo da frota"

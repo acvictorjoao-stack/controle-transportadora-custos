@@ -293,6 +293,20 @@ describe('analyticsPayloadToCsv (regressão)', () => {
     expect(csv).toContain('Mateus;310');
   });
 
+  it('põe entre aspas a célula que contém o separador (;)', () => {
+    const csv = analyticsPayloadToCsv({
+      title: 'Dashboard',
+      kpis: [],
+      columns: [
+        {id: 'label', header: 'Indicador'},
+        {id: 'value', header: 'Valor'},
+        {id: 'note', header: 'Observação'},
+      ],
+      rows: [{label: 'Parcelas vencidas (R$)', value: 74718.35, note: '5 em aberto; a mais antiga venceu em 20/07/2026'}],
+    });
+    expect(csv).toContain('Parcelas vencidas (R$);74718.35;"5 em aberto; a mais antiga venceu em 20/07/2026"');
+  });
+
   it('mantém saída idêntica (linha em branco, vazios e escape)', () => {
     expect(analyticsPayloadToCsv(payload)).toBe(
       '\uFEFF' +

@@ -94,6 +94,7 @@ const FIGURES: DreFinancingFigures = {
   lateChargesCents: 655,
   financialCostCents: 13_000,
   amortizationCents: 80_000,
+  paidAmortizationCents: 20_000,
   paymentsCents: 93_000,
   unknownComposition: {count: 0, cents: 0},
   includesUnallocated: true,
@@ -128,9 +129,11 @@ describe('DRE: financiamento na exportação (Excel/PDF)', () => {
     expect(rows[0]).toMatchObject({line: FINANCING_EXPORT_LABELS.interest, value: 123.45});
     expect(rows[1]).toMatchObject({line: FINANCING_EXPORT_LABELS.late, value: 6.55});
     expect(rows[2]).toMatchObject({line: FINANCING_EXPORT_LABELS.result, value: 2870});
-    expect(rows[3]).toMatchObject({value: 800, note: expect.stringMatching(/não é despesa/)});
-    expect(rows[4]).toMatchObject({value: 930});
-    expect(rows).toHaveLength(5);
+    // Amortização paga (o que reduziu o saldo) antes da programada (parcelas do período, pagas ou não).
+    expect(rows[3]).toMatchObject({line: 'Amortização paga no período', value: 200, note: expect.stringMatching(/não é despesa/)});
+    expect(rows[4]).toMatchObject({line: 'Amortização programada no período', value: 800, note: expect.stringMatching(/pagas ou não/)});
+    expect(rows[5]).toMatchObject({value: 930});
+    expect(rows).toHaveLength(6);
   });
 
   it('modo só custos: resultado "—"; caixa nulo com filtro; composição desconhecida e mês parcial avisados', () => {
@@ -144,7 +147,7 @@ describe('DRE: financiamento na exportação (Excel/PDF)', () => {
     expect(out.kpis![2]!.value).toBe('—');
     const rows = out.sections![0]!.rows;
     expect(rows[2]!.value).toBe('—');
-    expect(rows[4]!.value).toBe('—');
+    expect(rows.find((r) => String(r.line).includes('(caixa)'))!.value).toBe('—');
     expect(rows.some((r) => String(r.note).includes('2 parcelas'))).toBe(true);
     expect(rows.some((r) => String(r.line).includes('corta algum mês'))).toBe(true);
   });
@@ -167,7 +170,7 @@ const POSITION: DashboardFinancingPosition = {
   monthlyInstallmentsCents: 700_000,
   outstandingPrincipalCents: 15_000_000,
   remainingNominalUnknownCents: 0,
-  overdue: {count: 1, cents: 350_000},
+  overdue: {count: 1, cents: 350_000, oldestDueDate: '2026-03-05'},
   upcoming30: {count: 2, cents: 700_000},
 };
 
@@ -176,6 +179,7 @@ const PERIOD: DashboardFinancingPeriod = {
   lateChargesCents: 0,
   financialCostCents: 120_000,
   amortizationCents: 580_000,
+  paidAmortizationCents: 100_000,
   financialCostPerKmCents: 12,
   fleetCostSharePercent: 4.5,
   partialMonths: false,
@@ -207,6 +211,8 @@ describe('Dashboard Executivo: indicadores de financiamento na exportação', ()
     expect(position!.rows.find((r) => r.indicator === 'Parcelas vencidas (R$)')!.value).toBe(3500);
     expect(position!.rows.some((r) => String(r.indicator).includes('sem composição'))).toBe(false);
     expect(period!.rows.find((r) => r.indicator === 'Juros e encargos (R$)')!.value).toBe(1200);
+    expect(period!.rows.find((r) => r.indicator === 'Amortização paga (R$)')!.value).toBe(1000);
+    expect(period!.rows.find((r) => r.indicator === 'Amortização programada (R$)')!.value).toBe(5800);
     expect(period!.rows.find((r) => r.indicator === 'Custo financeiro médio por km (R$/km)')!.value).toBe(0.12);
     expect(period!.rows.find((r) => r.indicator === 'Participação no custo da frota (%)')!.value).toBe(4.5);
   });
