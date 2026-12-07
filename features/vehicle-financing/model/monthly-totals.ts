@@ -14,6 +14,7 @@ export function emptyMonthTotals(month: string): FinancingMonthTotals {
     lateChargesCents: 0,
     financialCostCents: 0,
     amortizationCents: 0,
+    paidPrincipalCents: 0,
     installmentTotalCents: 0,
     unknownCompositionCents: 0,
     cashOutCents: 0,
@@ -26,6 +27,7 @@ function add(target: FinancingMonthTotals, f: Omit<FinancingMonthTotals, 'month'
   target.lateChargesCents += f.lateChargesCents;
   target.financialCostCents += f.financialCostCents;
   target.amortizationCents += f.amortizationCents;
+  target.paidPrincipalCents += f.paidPrincipalCents;
   target.installmentTotalCents += f.installmentTotalCents;
   target.unknownCompositionCents += f.unknownCompositionCents;
   target.cashOutCents += f.cashOutCents;

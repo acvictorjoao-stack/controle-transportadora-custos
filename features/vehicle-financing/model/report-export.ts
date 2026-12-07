@@ -83,9 +83,14 @@ export function buildDreFinancingExport(
       note: result === null ? 'Sem Lucro Operacional no período (modo só custos)' : 'Lucro Operacional − custo financeiro',
     },
     {
-      line: 'Amortização do principal no período',
+      line: 'Amortização paga no período',
+      value: reais(figures.paidAmortizationCents),
+      note: 'Fora do resultado: principal quitado (menos estornos), reduziu o saldo devedor; não é despesa',
+    },
+    {
+      line: 'Amortização programada no período',
       value: reais(figures.amortizationCents),
-      note: 'Fora do resultado: reduz o saldo devedor, não é despesa',
+      note: 'Fora do resultado: principal das parcelas que vencem no período, pagas ou não; não é caixa',
     },
     {
       line: 'Pagamentos de financiamento no período (caixa)',
@@ -158,7 +163,13 @@ export function buildDashboardFinancingExport(
     });
   }
   positionRows.push(
-    {indicator: 'Parcelas vencidas (R$)', value: reais(position.overdue.cents), note: `${position.overdue.count} em aberto`},
+    {
+      indicator: 'Parcelas vencidas (R$)',
+      value: reais(position.overdue.cents),
+      note: position.overdue.oldestDueDate
+        ? `${position.overdue.count} em aberto; a mais antiga venceu em ${position.overdue.oldestDueDate.split('-').reverse().join('/')}`
+        : `${position.overdue.count} em aberto`,
+    },
     {
       indicator: 'Próximos vencimentos — 30 dias (R$)',
       value: reais(position.upcoming30.cents),
@@ -179,7 +190,8 @@ export function buildDashboardFinancingExport(
     periodRows = [
       {indicator: 'Juros e encargos (R$)', value: reais(period.interestAndChargesCents), note: 'Mês de vencimento da parcela'},
       {indicator: 'Encargos de atraso (R$)', value: reais(period.lateChargesCents), note: 'Mês do pagamento'},
-      {indicator: 'Amortização (R$)', value: reais(period.amortizationCents), note: 'Fora do resultado'},
+      {indicator: 'Amortização paga (R$)', value: reais(period.paidAmortizationCents), note: 'Fora do resultado; reduziu o saldo devedor'},
+      {indicator: 'Amortização programada (R$)', value: reais(period.amortizationCents), note: 'Fora do resultado; parcelas que vencem no período, pagas ou não'},
       {
         indicator: 'Custo financeiro médio por km (R$/km)',
         value: period.financialCostPerKmCents === null ? EMPTY : period.financialCostPerKmCents / 100,

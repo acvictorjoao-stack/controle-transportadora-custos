@@ -124,6 +124,7 @@ async function ExecutiveSecondaryPanels({
           financing.data.position.overdue,
           formatCents,
           `${ROUTES.financiamentosParcelas}?aba=vencidas`,
+          todayCivilDate(),
         )
       : null;
   const alerts = financingAlert ? [financingAlert, ...secondary.alerts] : secondary.alerts;

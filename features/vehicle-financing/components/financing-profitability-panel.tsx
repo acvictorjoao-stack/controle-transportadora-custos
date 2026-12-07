@@ -97,8 +97,9 @@ export function FinancingProfitabilityPanel({data, costCenterFilter, error}: Fin
     )),
     num('margin', 'Margem após custos financeiros', (r) => percent(r.marginAfterFinancingPercent)),
     num('costPerKm', 'Custo total/km', (r) => perKm(r.totalCostPerKmCents)),
-    num('amortization', 'Amortização (caixa)', (r) => formatCents(r.amortizationCents)),
-    num('cashPerKm', 'Caixa do financiamento/km (ref.)', (r) => perKm(r.cashReferencePerKmCents)),
+    num('amortization', 'Amortização programada', (r) => formatCents(r.amortizationCents)),
+    num('paidAmortization', 'Amortização paga', (r) => formatCents(r.paidAmortizationCents)),
+    num('cashPerKm', 'Parcelas programadas/km (ref.)', (r) => perKm(r.cashReferencePerKmCents)),
   ];
 
   return (
@@ -107,8 +108,10 @@ export function FinancingProfitabilityPanel({data, costCenterFilter, error}: Fin
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
           Colunas novas, ao lado da análise acima: o Lucro Operacional e os totais atuais não mudam. Custo financeiro = juros e
-          encargos (mês da parcela) + multa e mora (mês do pagamento), rateado às viagens pelo km de cada mês. Amortização reduz
-          o saldo e não é custo; &quot;Caixa/km&quot; é só referência. Sem depreciação.
+          encargos (mês da parcela) + multa e mora (mês do pagamento), rateado às viagens pelo km de cada mês. Amortização não é
+          custo: a <strong>programada</strong> é o principal das parcelas que vencem no período, pagas ou não; a{' '}
+          <strong>paga</strong> é o principal efetivamente quitado no período (menos estornos), o que de fato reduziu o saldo
+          devedor. &quot;Parcelas programadas/km&quot; é só referência, não é caixa. Sem depreciação.
         </p>
         {!data.includesUnallocated && (
           <p className="text-xs text-muted-foreground">

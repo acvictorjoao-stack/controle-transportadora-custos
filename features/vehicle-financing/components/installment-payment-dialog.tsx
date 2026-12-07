@@ -26,7 +26,12 @@ import {
   RECEIPT_MAX_BYTES,
 } from '../constants';
 import {centsToInput, formatCents, parseBrlToCents} from '../model/format';
-import {previewPayment} from '../model/payment-preview';
+import {
+  chargesLeftUnapplied,
+  openComposition,
+  previewPayment,
+  suggestCreditorAllocation,
+} from '../model/payment-preview';
 import {buildReceiptPath} from '../model/receipt-path';
 import type {FinancingInstallmentView, FinancingPaymentContext} from '../model/view-types';
 import {MoneyInput} from './money-input';
@@ -104,6 +109,19 @@ function PaymentForm({
     amountCents !== null && !Number.isNaN(amountCents) && !Number.isNaN(lateCents)
       ? previewPayment({installment, contract, paymentDate, amountCents, lateChargesCents: lateCents, creditorAllocation: allocation})
       : null;
+  const open = openComposition(installment);
+  const chargesAtRisk = preview ? chargesLeftUnapplied(preview, open) : 0;
+
+  /** Preenche a discriminação com a composição em aberto da parcela (limitada ao líquido pago). */
+  function fillFromComposition() {
+    if (!open) return;
+    const net = (amountCents !== null && !Number.isNaN(amountCents) ? amountCents : installment.openCents) - lateCents;
+    const suggestion = suggestCreditorAllocation(open, net);
+    setDiscriminate(true);
+    setInterest(centsToInput(suggestion.interestCents));
+    setPrincipal(centsToInput(suggestion.principalCents));
+    setCharges(centsToInput(suggestion.chargesCents));
+  }
 
   function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
     const next = event.target.files?.[0] ?? null;
@@ -194,6 +212,15 @@ function PaymentForm({
           <dt className="text-xs text-muted-foreground">Em aberto</dt>
           <dd className="font-medium tabular-nums">{formatCents(installment.openCents)}</dd>
         </div>
+        {open && (
+          <div className="sm:col-span-3 border-t border-border pt-2">
+            <dt className="text-xs text-muted-foreground">Composição em aberto (contrato)</dt>
+            <dd className="tabular-nums">
+              Juros {formatCents(open.interestCents)} · Principal {formatCents(open.principalCents)} · Encargos{' '}
+              {formatCents(open.chargesCents)}
+            </dd>
+          </div>
+        )}
       </dl>
       {!contract.allowsPartialPayment && (
         <p className="text-xs text-muted-foreground">O contrato não permite pagamento parcial: o valor precisa quitar a parcela.</p>
@@ -239,21 +266,35 @@ function PaymentForm({
             />
             Aplicação discriminada pelo credor (recibo, boleto ou extrato)
           </label>
+          <p className="text-xs text-muted-foreground">
+            Sem a discriminação, vale a regra legal: juros antes do principal. Encargos (tarifas, seguro, IOF) não têm prioridade
+            presumida e ficam sem aplicação definida, salvo cláusula do contrato.
+          </p>
           {clauseRequired && (
             <p className="text-xs text-muted-foreground">O contrato define a ordem em cláusula: informe a aplicação conforme ela.</p>
           )}
           {discriminate && (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <FormField label="Juros" htmlFor="vfp-int">
-                <MoneyInput id="vfp-int" value={interest} onChange={setInterest} />
-              </FormField>
-              <FormField label="Principal" htmlFor="vfp-pri">
-                <MoneyInput id="vfp-pri" value={principal} onChange={setPrincipal} />
-              </FormField>
-              <FormField label="Encargos" htmlFor="vfp-chg">
-                <MoneyInput id="vfp-chg" value={charges} onChange={setCharges} />
-              </FormField>
-            </div>
+            <>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <FormField label="Juros" htmlFor="vfp-int">
+                  <MoneyInput id="vfp-int" value={interest} onChange={setInterest} />
+                </FormField>
+                <FormField label="Principal" htmlFor="vfp-pri">
+                  <MoneyInput id="vfp-pri" value={principal} onChange={setPrincipal} />
+                </FormField>
+                <FormField label="Encargos discriminados" htmlFor="vfp-chg" hint="Tarifas, seguro, IOF etc. do recibo.">
+                  <MoneyInput id="vfp-chg" value={charges} onChange={setCharges} />
+                </FormField>
+              </div>
+              {open && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={fillFromComposition}>
+                    Preencher com a composição da parcela
+                  </Button>
+                  <span className="text-xs text-muted-foreground">Confira com o recibo do credor antes de confirmar.</span>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}
@@ -284,9 +325,22 @@ function PaymentForm({
             <div className="sm:col-span-2 text-xs text-muted-foreground">{ALLOCATION_SOURCE_LABELS[preview.allocation.source]}</div>
             <Row label="Juros" value={preview.allocation.appliedInterestCents} />
             <Row label="Principal (amortização)" value={preview.allocation.appliedPrincipalCents} />
-            <Row label="Encargos" value={preview.allocation.appliedChargesCents} />
+            <Row
+              label={
+                preview.allocation.source === 'creditor_statement'
+                  ? 'Encargos discriminados pelo credor'
+                  : preview.allocation.source === 'contract_clause'
+                    ? 'Encargos (cláusula do contrato)'
+                    : 'Encargos aplicados'
+              }
+              value={preview.allocation.appliedChargesCents}
+            />
             <Row label="Multa e juros de atraso" value={preview.allocation.lateChargesCents} />
-            <Row label="Sem aplicação definida" value={preview.allocation.unappliedCents} />
+            <Row
+              label="Sem aplicação definida"
+              hint="conta como pago; não abate juros, principal nem encargos"
+              value={preview.allocation.unappliedCents}
+            />
             <Row label="Fica em aberto na parcela" value={preview.allocation.remainingCents} />
           </dl>
         )}
@@ -296,8 +350,19 @@ function PaymentForm({
             <AlertDescription>
               <strong>{formatCents(preview.allocation.unappliedCents)} ficarão sem aplicação definida</strong>: o valor conta
               como pago na parcela, mas não abate juros, principal nem encargos, e o saldo devedor não diminui por ele.
+              {preview.allocation.source === 'legal_default' && chargesAtRisk > 0 && (
+                <>
+                  {' '}
+                  Desse valor, {formatCents(chargesAtRisk)} são encargos da parcela: pela regra legal eles não têm prioridade
+                  presumida. Se o recibo do credor os discrimina, informe a discriminação.{' '}
+                  <button type="button" className="font-medium underline underline-offset-2" onClick={fillFromComposition}>
+                    Usar a composição da parcela
+                  </button>
+                </>
+              )}
               {preview.allocation.source === 'legal_default' &&
-                ' Encargos não têm prioridade presumida: para aplicá-los, informe a discriminação do credor.'}
+                chargesAtRisk === 0 &&
+                ' Para aplicar esse valor, informe a discriminação do credor.'}
               {preview.allocation.source === 'creditor_statement' &&
                 ' Confira se a discriminação do credor soma o valor líquido pago.'}
             </AlertDescription>
@@ -318,10 +383,13 @@ function PaymentForm({
   );
 }
 
-function Row({label, value}: {label: string; value: number}) {
+function Row({label, value, hint}: {label: string; value: number; hint?: string}) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <dt className="text-muted-foreground">{label}</dt>
+      <dt className="text-muted-foreground">
+        {label}
+        {hint && <span className="block text-xs">{hint}</span>}
+      </dt>
       <dd className="tabular-nums">{formatCents(value)}</dd>
     </div>
   );

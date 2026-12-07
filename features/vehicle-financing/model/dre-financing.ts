@@ -17,7 +17,7 @@
 
 import type {Cents} from '../utils/cents';
 import {distributeByLargestRemainder} from '../utils/cents';
-import {competenceMonth, lastDayOfMonth} from '../utils/civil-month';
+import {competenceMonth, daysBetween, lastDayOfMonth} from '../utils/civil-month';
 import type {VehicleMonthlyFigures} from '../services/monthly-figures';
 import type {MileageAllocationResult} from '../services/mileage-allocation';
 import type {FinancingContract, FinancingInstallmentView, FinancingPaymentView} from './view-types';
@@ -136,8 +136,10 @@ export interface DreFinancingFigures {
   lateChargesCents: Cents;
   /** Soma das duas linhas: é o que sai do Lucro Operacional. */
   financialCostCents: Cents;
-  /** Fora do resultado: principal das parcelas (meses inteiros). */
+  /** Fora do resultado: amortização PROGRAMADA — principal das parcelas com vencimento nos meses inteiros. */
   amortizationCents: Cents;
+  /** Fora do resultado: amortização PAGA — principal aplicado pelos pagamentos dos meses inteiros, menos estornos. */
+  paidAmortizationCents: Cents;
   /**
    * Fora do resultado: pagamentos no período (caixa), menos estornos. Null com
    * filtros de filial, veículo, cliente, rota ou motorista: o caixa é do contrato.
@@ -172,9 +174,13 @@ export function buildDreFinancing(input: {
   const partialMonths = monthsTouchingPeriod(filters.dateFrom, filters.dateTo).some((m) => !fullMonths.has(m));
 
   let amortization = 0;
+  let paidAmortization = 0;
   if (!tripFilter) {
     for (const f of input.figures) {
-      if (fullMonths.has(f.month) && vehicleInScope(f.vehicleId, filters, vehicleBranches)) amortization += f.amortizationCents;
+      if (fullMonths.has(f.month) && vehicleInScope(f.vehicleId, filters, vehicleBranches)) {
+        amortization += f.amortizationCents;
+        paidAmortization += f.paidPrincipalCents;
+      }
     }
   }
 
@@ -205,6 +211,7 @@ export function buildDreFinancing(input: {
     lateChargesCents: late,
     financialCostCents: financialCost,
     amortizationCents: amortization,
+    paidAmortizationCents: paidAmortization,
     paymentsCents: payments,
     unknownComposition: {count: unknownCount, cents: unknownCents},
     includesUnallocated: !tripFilter,
@@ -233,7 +240,8 @@ export interface DashboardFinancingPosition {
   outstandingPrincipalCents: Cents;
   /** Saldo de parcelas a vencer dos contratos sem composição (decisão 6). */
   remainingNominalUnknownCents: Cents;
-  overdue: {count: number; cents: Cents};
+  /** Parcelas vencidas em aberto; `oldestDueDate` = vencimento da mais antiga (null sem vencidas). */
+  overdue: {count: number; cents: Cents; oldestDueDate: string | null};
   upcoming30: {count: number; cents: Cents};
 }
 
@@ -292,7 +300,7 @@ export function buildDashboardFinancingPosition(input: {
 
   const statusById = new Map(ledger.contracts.map((c) => [c.id, c.status]));
   const limit = addDays(today, 30);
-  const overdue = {count: 0, cents: 0};
+  const overdue: DashboardFinancingPosition['overdue'] = {count: 0, cents: 0, oldestDueDate: null};
   const upcoming30 = {count: 0, cents: 0};
   for (const i of ledger.installments) {
     const status = statusById.get(i.financingId);
@@ -306,6 +314,9 @@ export function buildDashboardFinancingPosition(input: {
     if (cents === null || cents === 0) continue;
     bucket.count += 1;
     bucket.cents += cents;
+    if (bucket === overdue && (overdue.oldestDueDate === null || i.dueDate < overdue.oldestDueDate)) {
+      overdue.oldestDueDate = i.dueDate;
+    }
   }
 
   return {
@@ -323,7 +334,10 @@ export interface DashboardFinancingPeriod {
   interestAndChargesCents: Cents;
   lateChargesCents: Cents;
   financialCostCents: Cents;
+  /** Amortização programada (fora do resultado). */
   amortizationCents: Cents;
+  /** Amortização paga (fora do resultado). */
+  paidAmortizationCents: Cents;
   /** Custo financeiro ÷ km do período (centavos por km); null sem km. */
   financialCostPerKmCents: number | null;
   /** Custo financeiro ÷ (custos operacionais + custo financeiro), em %. */
@@ -343,6 +357,7 @@ export function buildDashboardFinancingPeriod(
     lateChargesCents: dre.lateChargesCents,
     financialCostCents: dre.financialCostCents,
     amortizationCents: dre.amortizationCents,
+    paidAmortizationCents: dre.paidAmortizationCents,
     financialCostPerKmCents: operational.totalKm > 0 ? dre.financialCostCents / operational.totalKm : null,
     fleetCostSharePercent: denominator > 0 ? (dre.financialCostCents / denominator) * 100 : null,
     partialMonths: dre.partialMonths,
@@ -350,19 +365,44 @@ export function buildDashboardFinancingPeriod(
   };
 }
 
-/** Alerta "parcela de financiamento vencida" (Crítico), no formato dos Alertas Inteligentes. */
+/**
+ * Atraso (em dias corridos) a partir do qual o alerta de parcela vencida é
+ * Crítico. Até esse limite ele é de Atenção: a parcela pode ter sido paga e
+ * ainda não registrada, ou estar em negociação com o credor.
+ */
+export const OVERDUE_FINANCING_CRITICAL_AFTER_DAYS = 30;
+
+/**
+ * Alerta "parcela de financiamento vencida", no formato dos Alertas Inteligentes.
+ * Severidade pela parcela vencida mais antiga: até 30 dias de atraso, Atenção;
+ * acima disso, Crítico. Sem a data da mais antiga (ou de hoje), Crítico.
+ * `today` deve ser a data civil de São Paulo (todayCivilDate), a mesma usada
+ * para classificar as parcelas como vencidas.
+ */
 export function buildOverdueFinancingAlert(
-  overdue: {count: number; cents: Cents},
+  overdue: {count: number; cents: Cents; oldestDueDate?: string | null},
   formatMoney: (cents: Cents) => string,
   href: string,
-): {id: string; title: string; description: string; variant: 'destructive'; target: {kind: 'path'; href: string}} | null {
+  today?: string,
+): {id: string; title: string; description: string; variant: 'warning' | 'destructive'; target: {kind: 'path'; href: string}} | null {
   if (overdue.count <= 0) return null;
   const plural = overdue.count === 1 ? '' : 's';
+  const oldestDays = overdue.oldestDueDate && today ? daysBetween(overdue.oldestDueDate, today) : null;
+  const variant = oldestDays !== null && oldestDays <= OVERDUE_FINANCING_CRITICAL_AFTER_DAYS ? 'warning' : 'destructive';
+  const age =
+    oldestDays !== null && overdue.oldestDueDate
+      ? ` A mais antiga venceu em ${formatCivilDate(overdue.oldestDueDate)} (${oldestDays} dia${oldestDays === 1 ? '' : 's'} de atraso).`
+      : '';
   return {
     id: 'financiamento-parcelas-vencidas',
     title: `${overdue.count} parcela${plural} de financiamento vencida${plural}`,
-    description: `${formatMoney(overdue.cents)} em aberto. Registre o pagamento ou confira com o credor.`,
-    variant: 'destructive',
+    description: `${formatMoney(overdue.cents)} em aberto.${age} Registre o pagamento ou confira com o credor.`,
+    variant,
     target: {kind: 'path', href},
   };
+}
+
+function formatCivilDate(civilDate: string): string {
+  const [y, m, d] = civilDate.split('-');
+  return `${d}/${m}/${y}`;
 }

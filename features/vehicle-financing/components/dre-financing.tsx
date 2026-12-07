@@ -99,9 +99,12 @@ export function DreFinancingPanel({state}: {state: DreFinancingState}) {
       <CardContent className="space-y-3 text-sm">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <p className="text-xs text-muted-foreground">Amortização do principal no período</p>
-            <p className="font-financial text-lg font-semibold tabular-nums">{formatCents(figures.amortizationCents)}</p>
-            <p className="text-xs text-muted-foreground">Reduz o saldo devedor. Não é despesa.</p>
+            <p className="text-xs text-muted-foreground">Amortização paga no período</p>
+            <p className="font-financial text-lg font-semibold tabular-nums">{formatCents(figures.paidAmortizationCents)}</p>
+            <p className="text-xs text-muted-foreground">
+              Principal quitado (menos estornos): reduziu o saldo devedor. Não é despesa. Programada no período (parcelas que
+              vencem nele, pagas ou não): {formatCents(figures.amortizationCents)}.
+            </p>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Pagamentos de financiamento no período (caixa)</p>

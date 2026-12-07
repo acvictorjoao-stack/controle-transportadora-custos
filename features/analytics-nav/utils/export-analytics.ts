@@ -80,9 +80,10 @@ export function analyticsFilenameBase(
   return parts.join('_');
 }
 
+/** Aspas quando a célula tem o separador (;), aspas, vírgula ou quebra de linha. */
 function escapeCsvCell(value: AnalyticsSheetCell): string {
   const raw = value == null ? '' : String(value);
-  if (/[",\n\r]/.test(raw)) {
+  if (/[";,\n\r]/.test(raw)) {
     return `"${raw.replace(/"/g, '""')}"`;
   }
   return raw;

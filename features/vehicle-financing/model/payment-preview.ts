@@ -90,6 +90,58 @@ export function previewPayment(input: PaymentPreviewInput): PaymentPreview {
   return {ok: true, allocation: result.allocation, settlesInstallment: result.allocation.remainingCents === 0};
 }
 
+export interface OpenComposition {
+  interestCents: Cents;
+  principalCents: Cents;
+  chargesCents: Cents;
+}
+
+/**
+ * Juros, principal e encargos ainda em aberto na parcela (composição do
+ * contrato menos o que já foi aplicado). Null quando a composição é desconhecida.
+ */
+export function openComposition(
+  installment: Pick<
+    FinancingInstallmentView,
+    'compositionSource' | 'interestCents' | 'principalCents' | 'chargesCents' | 'appliedInterestCents' | 'appliedPrincipalCents' | 'appliedChargesCents'
+  >,
+): OpenComposition | null {
+  if (installment.compositionSource === 'unknown') return null;
+  return {
+    interestCents: Math.max(0, (installment.interestCents ?? 0) - installment.appliedInterestCents),
+    principalCents: Math.max(0, (installment.principalCents ?? 0) - installment.appliedPrincipalCents),
+    chargesCents: Math.max(0, installment.chargesCents - installment.appliedChargesCents),
+  };
+}
+
+/**
+ * Sugestão para preencher a discriminação do credor a partir da composição em
+ * aberto da parcela, limitada ao valor líquido pago (pago − multa/mora): juros,
+ * depois principal, depois encargos. É só um ponto de partida: o usuário confere
+ * com o recibo do credor antes de confirmar.
+ */
+export function suggestCreditorAllocation(open: OpenComposition, netCents: Cents): OpenComposition {
+  let rest = Math.max(0, netCents);
+  const take = (value: Cents) => {
+    const used = Math.min(value, rest);
+    rest -= used;
+    return used;
+  };
+  const interestCents = take(open.interestCents);
+  const principalCents = take(open.principalCents);
+  const chargesCents = take(open.chargesCents);
+  return {interestCents, principalCents, chargesCents};
+}
+
+/**
+ * Encargos que a regra legal (juros antes do capital) deixaria sem aplicação
+ * definida neste pagamento: os encargos em aberto que caberiam no valor pago.
+ */
+export function chargesLeftUnapplied(preview: PaymentPreview, open: OpenComposition | null): Cents {
+  if (!preview.ok || !open || preview.allocation.source !== 'legal_default') return 0;
+  return Math.min(open.chargesCents, preview.allocation.unappliedCents);
+}
+
 /** Parcela aceita novo pagamento? (status em aberto e contrato ativo). */
 export function canReceivePayment(
   installment: Pick<FinancingInstallmentView, 'status'>,

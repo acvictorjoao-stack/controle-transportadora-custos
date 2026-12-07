@@ -123,7 +123,10 @@ export interface VehicleFinancingTotals {
   financialCostCents: Cents;
   /** Mesma regra, sobre a parcela inteira: só referência de caixa (decisão 3). */
   cashReferenceCents: Cents;
+  /** Amortização PROGRAMADA: principal das parcelas com vencimento nos meses inteiros do período. */
   amortizationCents: Cents;
+  /** Amortização PAGA: principal aplicado pelos pagamentos dos meses inteiros do período, menos estornos. */
+  paidAmortizationCents: Cents;
   /** Há meses parciais no período: o não rateado deles ficou de fora. */
   partialMonths: boolean;
 }
@@ -175,6 +178,7 @@ export function buildProfitabilityFinancing(input: {
         financialCostCents: 0,
         cashReferenceCents: 0,
         amortizationCents: 0,
+        paidAmortizationCents: 0,
         partialMonths,
       };
       byVehicle.set(vehicleId, row);
@@ -210,6 +214,7 @@ export function buildProfitabilityFinancing(input: {
     for (const f of input.figures) {
       if (!fullMonths.has(f.month) || !vehicleAllowed(f.vehicleId, filters, input.vehicleBranches)) continue;
       if (f.amortizationCents !== 0) get(f.vehicleId!).amortizationCents += f.amortizationCents;
+      if (f.paidPrincipalCents !== 0) get(f.vehicleId!).paidAmortizationCents += f.paidPrincipalCents;
     }
   }
 
@@ -240,8 +245,11 @@ export interface VehicleProfitabilityFinancingRow {
   marginAfterFinancingPercent: number | null;
   /** (custos operacionais + custo financeiro) ÷ km, em centavos por km. */
   totalCostPerKmCents: number | null;
+  /** Amortização programada (parcelas com vencimento no período), paga ou não. */
   amortizationCents: Cents;
-  /** Indicador de referência: parcela inteira ÷ km (decisão 3). Nunca somado ao resultado. */
+  /** Amortização efetivamente paga no período (principal aplicado, menos estornos). */
+  paidAmortizationCents: Cents;
+  /** Indicador de referência: parcela programada inteira ÷ km (decisão 3). Não é caixa; nunca somado ao resultado. */
   cashReferencePerKmCents: number | null;
 }
 
@@ -277,6 +285,7 @@ export function mergeVehicleProfitability(
       marginAfterFinancingPercent: result !== null && revenueCents > 0 ? (result / revenueCents) * 100 : null,
       totalCostPerKmCents: b.totalKm > 0 ? (toCentsRounded(b.totalCost) + financialCost) / b.totalKm : null,
       amortizationCents: f?.amortizationCents ?? 0,
+      paidAmortizationCents: f?.paidAmortizationCents ?? 0,
       cashReferencePerKmCents: f && b.totalKm > 0 ? f.cashReferenceCents / b.totalKm : null,
     };
   };
@@ -290,7 +299,7 @@ export function mergeVehicleProfitability(
       build({vehicleId, label: labels.get(vehicleId) ?? '—', revenue: 0, totalCost: 0, operationalProfit: 0, totalKm: 0}),
     );
   }
-  return rows.filter((r) => r.financialCostCents !== 0 || r.amortizationCents !== 0);
+  return rows.filter((r) => r.financialCostCents !== 0 || r.amortizationCents !== 0 || r.paidAmortizationCents !== 0);
 }
 
 export interface VehicleCostMonthRow {
@@ -300,7 +309,10 @@ export interface VehicleCostMonthRow {
   chargesCents: Cents;
   lateChargesCents: Cents;
   financialCostCents: Cents;
+  /** Amortização programada (competência). */
   amortizationCents: Cents;
+  /** Amortização paga no mês (data do pagamento, menos estornos). */
+  paidAmortizationCents: Cents;
   installmentTotalCents: Cents;
   unknownCompositionCents: Cents;
   km: number;
@@ -344,6 +356,7 @@ export function buildVehicleCostMonths(input: {
         lateChargesCents: 0,
         financialCostCents: 0,
         amortizationCents: 0,
+        paidAmortizationCents: 0,
         installmentTotalCents: 0,
         unknownCompositionCents: 0,
         km: 0,
@@ -361,6 +374,7 @@ export function buildVehicleCostMonths(input: {
     row.lateChargesCents += f.lateChargesCents;
     row.financialCostCents += f.financialCostCents;
     row.amortizationCents += f.amortizationCents;
+    row.paidAmortizationCents += f.paidPrincipalCents;
     row.installmentTotalCents += f.installmentTotalCents;
     row.unknownCompositionCents += f.unknownCompositionCents;
     rows.set(k, row);

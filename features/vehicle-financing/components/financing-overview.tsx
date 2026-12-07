@@ -125,9 +125,9 @@ export function FinancingOverview({overview, years, error}: FinancingOverviewPro
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                Juros e encargos no mês de vencimento; multa e mora no mês do pagamento. Amortização reduz o saldo e não é
-                custo. Parcelas sem composição aparecem só pelo total, sem juros estimados. Estes números ainda não entram no
-                DRE, no Fluxo de Caixa nem nas rentabilidades.
+                Juros e encargos no mês de vencimento; multa e mora no mês do pagamento. Amortização não é custo: a programada
+                é o principal das parcelas que vencem no mês, pagas ou não; a paga é o principal quitado no mês (menos
+                estornos), o que reduziu o saldo devedor. Parcelas sem composição aparecem só pelo total, sem juros estimados.
               </p>
               <MonthlyFiguresTable months={overview.months} total={overview.yearTotals} />
             </CardContent>

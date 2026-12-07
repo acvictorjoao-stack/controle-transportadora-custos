@@ -330,6 +330,7 @@ export interface ProfitabilityFinancingColumns {
     allocatedCents: Cents;
     unallocatedCents: Cents;
     amortizationCents: Cents;
+    paidAmortizationCents: Cents;
     noVehicleCents: Cents;
   };
   includesUnallocated: boolean;
@@ -363,6 +364,7 @@ export async function getVehicleProfitabilityFinancing(
       allocatedCents: rows.reduce((s, r) => s + r.allocatedCents, 0),
       unallocatedCents: rows.reduce((s, r) => s + r.unallocatedCents, 0),
       amortizationCents: rows.reduce((s, r) => s + r.amortizationCents, 0),
+      paidAmortizationCents: rows.reduce((s, r) => s + r.paidAmortizationCents, 0),
       noVehicleCents: result.noVehicleCents,
     },
     includesUnallocated: result.includesUnallocated,
@@ -401,7 +403,10 @@ export interface VehicleFinancingSummary {
   contracts: VehicleFinancingContractRow[];
   /** Custo financeiro do veículo no ano corrente (mês de competência). */
   yearFinancialCostCents: Cents;
+  /** Amortização programada no ano (parcelas com vencimento no ano). */
   yearAmortizationCents: Cents;
+  /** Amortização paga no ano (principal aplicado, menos estornos). */
+  yearPaidAmortizationCents: Cents;
   year: number;
 }
 
@@ -447,6 +452,7 @@ export async function getVehicleFinancingSummary(
     contracts: contracts.sort((a, b) => b.linkStart.localeCompare(a.linkStart)),
     yearFinancialCostCents: figures.reduce((s, f) => s + f.financialCostCents, 0),
     yearAmortizationCents: figures.reduce((s, f) => s + f.amortizationCents, 0),
+    yearPaidAmortizationCents: figures.reduce((s, f) => s + f.paidPrincipalCents, 0),
     year,
   };
 }
