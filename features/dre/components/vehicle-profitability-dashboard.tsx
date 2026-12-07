@@ -9,11 +9,13 @@ import {Section} from '@/components/layout/section';
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {
   AnalyticsShell,
+  applyAnalyticsExportSupplement,
   buildContextualAnalyticsBreadcrumbs,
   buildCrossNavHref,
   buildRankingExportPayload,
   buildRelatedInsights,
 } from '@/features/analytics-nav';
+import type {AnalyticsExportSupplement} from '@/features/analytics-nav/types';
 import {ROUTES} from '@/constants/routes/paths';
 import {formatCurrencyBr} from '@/features/financial/utils/financial-format';
 import type {
@@ -85,6 +87,8 @@ export interface VehicleProfitabilityDashboardProps {
   comparisons: Map<string, PeriodDelta>;
   error?: string | null;
   onBreadcrumbTrailChange?: (items: BreadcrumbItem[]) => void;
+  /** Linhas extras da exportação (integrações aditivas); sem suplemento, a exportação é a de sempre. */
+  exportSupplement?: AnalyticsExportSupplement | null;
 }
 
 function formatRatio(value: number | null, suffix = ''): string {
@@ -116,6 +120,7 @@ function VehicleProfitabilityDashboard({
   comparisons,
   error = null,
   onBreadcrumbTrailChange,
+  exportSupplement = null,
 }: VehicleProfitabilityDashboardProps) {
   const handleTrailChange = React.useCallback(
     (trail: {
@@ -192,37 +197,40 @@ function VehicleProfitabilityDashboard({
 
   const exportPayload = React.useMemo(
     () =>
-      buildRankingExportPayload({
-        title: 'Rentabilidade por Veículo',
-        kpis: [
-          {label: 'Receita', value: revenueDisplay},
-          {
-            label: 'Lucro',
-            value: profitDisplay,
-          },
-          {label: 'KM Rodados', value: formatKm(dre.indicators.totalKm)},
-        ],
-        columns: [
-          {id: 'name', header: 'Veículo'},
-          {id: 'revenue', header: 'Receita'},
-          {id: 'costs', header: 'Custos'},
-          {id: 'profit', header: 'Lucro'},
-          {id: 'km', header: 'KM'},
-          {id: 'revenuePerKm', header: 'Receita/KM'},
-          {id: 'profitPerKm', header: 'Lucro/KM'},
-        ],
-        rows: rankingRows.map((row) => ({
-          name: row.name,
-          revenue: dre.costsOnlyMode ? '—' : row.revenue,
-          costs: row.costs,
-          profit:
-            dre.costsOnlyMode || row.profit == null ? '—' : row.profit,
-          km: row.totalKm,
-          revenuePerKm: row.revenuePerKm,
-          profitPerKm: row.profitPerKm,
-        })),
-      }),
-    [dre, profitDisplay, rankingRows, revenueDisplay],
+      applyAnalyticsExportSupplement(
+        buildRankingExportPayload({
+          title: 'Rentabilidade por Veículo',
+          kpis: [
+            {label: 'Receita', value: revenueDisplay},
+            {
+              label: 'Lucro',
+              value: profitDisplay,
+            },
+            {label: 'KM Rodados', value: formatKm(dre.indicators.totalKm)},
+          ],
+          columns: [
+            {id: 'name', header: 'Veículo'},
+            {id: 'revenue', header: 'Receita'},
+            {id: 'costs', header: 'Custos'},
+            {id: 'profit', header: 'Lucro'},
+            {id: 'km', header: 'KM'},
+            {id: 'revenuePerKm', header: 'Receita/KM'},
+            {id: 'profitPerKm', header: 'Lucro/KM'},
+          ],
+          rows: rankingRows.map((row) => ({
+            name: row.name,
+            revenue: dre.costsOnlyMode ? '—' : row.revenue,
+            costs: row.costs,
+            profit:
+              dre.costsOnlyMode || row.profit == null ? '—' : row.profit,
+            km: row.totalKm,
+            revenuePerKm: row.revenuePerKm,
+            profitPerKm: row.profitPerKm,
+          })),
+        }),
+        exportSupplement,
+      ),
+    [dre, exportSupplement, profitDisplay, rankingRows, revenueDisplay],
   );
 
   const crossLinks = React.useMemo(

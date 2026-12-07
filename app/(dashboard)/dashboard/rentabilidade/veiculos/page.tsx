@@ -34,6 +34,10 @@ import {
   getVehicleProfitabilityFinancing,
   type ProfitabilityFinancingColumns,
 } from '@/features/vehicle-financing/queries/financing-cost-queries';
+import {
+  buildProfitabilityFinancingExport,
+  type ProfitabilityFinancingExportState,
+} from '@/features/vehicle-financing/model/report-export';
 import {getFinancingReadContext} from '@/features/vehicle-financing/server/integration';
 import {todayCivilDate} from '@/lib/formatting/date';
 
@@ -136,10 +140,12 @@ export default async function VehicleProfitabilityPage({
   // Financiamentos (etapa 6): colunas novas, só com o módulo habilitado e
   // financiamentos:read. Os valores acima não são recalculados.
   let financingPanel: React.ReactNode = null;
+  let financingExport: ProfitabilityFinancingExportState | null = null;
   const financing = error ? null : await getFinancingReadContext(supabase, companyId);
   if (financing?.canRead && period.dateFrom && period.dateTo) {
     if (period.costCenterId) {
-      financingPanel = <FinancingProfitabilityPanel data={null} costCenterFilter />;
+      financingPanel = <FinancingProfitabilityPanel key="financing-panel" data={null} costCenterFilter />;
+      financingExport = {kind: 'cost-center'};
     } else {
       let columns: ProfitabilityFinancingColumns | null = null;
       try {
@@ -170,14 +176,17 @@ export default async function VehicleProfitabilityPage({
       } catch {
         columns = null;
       }
+      // key: o painel vem do servidor e chega ao lado do dashboard como filho de lista (aviso do React).
       financingPanel = columns ? (
-        <FinancingProfitabilityPanel data={columns} />
+        <FinancingProfitabilityPanel key="financing-panel" data={columns} />
       ) : (
         <FinancingProfitabilityPanel
+          key="financing-panel"
           data={null}
           error="Não foi possível carregar o custo dos financiamentos. Os valores da análise acima não foram afetados."
         />
       );
+      financingExport = columns ? {kind: 'ok', data: columns} : {kind: 'error'};
     }
   }
 
@@ -199,6 +208,7 @@ export default async function VehicleProfitabilityPage({
       comparisons={comparisons}
       error={error}
       extraContent={financingPanel}
+      exportSupplement={buildProfitabilityFinancingExport(financingExport)}
     />
   );
 }

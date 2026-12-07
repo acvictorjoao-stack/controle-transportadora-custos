@@ -373,6 +373,16 @@ export function buildDashboardFinancingPeriod(
 export const OVERDUE_FINANCING_CRITICAL_AFTER_DAYS = 30;
 
 /**
+ * Severidade das vencidas pela mais antiga: até 30 dias de atraso, Atenção
+ * ('warning'); acima disso, ou sem a data da mais antiga (ou de hoje), Crítico.
+ * A mesma regra vale para o alerta e para o card do Dashboard.
+ */
+export function overdueFinancingSeverity(oldestDueDate: string | null | undefined, today?: string): 'warning' | 'critical' {
+  const oldestDays = oldestDueDate && today ? daysBetween(oldestDueDate, today) : null;
+  return oldestDays !== null && oldestDays <= OVERDUE_FINANCING_CRITICAL_AFTER_DAYS ? 'warning' : 'critical';
+}
+
+/**
  * Alerta "parcela de financiamento vencida", no formato dos Alertas Inteligentes.
  * Severidade pela parcela vencida mais antiga: até 30 dias de atraso, Atenção;
  * acima disso, Crítico. Sem a data da mais antiga (ou de hoje), Crítico.
@@ -388,7 +398,7 @@ export function buildOverdueFinancingAlert(
   if (overdue.count <= 0) return null;
   const plural = overdue.count === 1 ? '' : 's';
   const oldestDays = overdue.oldestDueDate && today ? daysBetween(overdue.oldestDueDate, today) : null;
-  const variant = oldestDays !== null && oldestDays <= OVERDUE_FINANCING_CRITICAL_AFTER_DAYS ? 'warning' : 'destructive';
+  const variant = overdueFinancingSeverity(overdue.oldestDueDate, today) === 'warning' ? 'warning' : 'destructive';
   const age =
     oldestDays !== null && overdue.oldestDueDate
       ? ` A mais antiga venceu em ${formatCivilDate(overdue.oldestDueDate)} (${oldestDays} dia${oldestDays === 1 ? '' : 's'} de atraso).`

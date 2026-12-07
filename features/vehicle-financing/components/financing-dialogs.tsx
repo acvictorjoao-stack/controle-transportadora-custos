@@ -21,6 +21,7 @@ import {
   setInstallmentCompositionAction,
 } from '../actions/financing-actions';
 import {centsToInput, formatCents, parseBrlToCents} from '../model/format';
+import {reversalDateError} from '../model/movement-dates';
 import type {FinancingInstallmentView, FinancingPaymentView, FinancingVehicleLinkView} from '../model/view-types';
 import {MoneyInput} from './money-input';
 import {newVehicleShareRow, sharesTotal, toVehicleShares, type VehicleShareRow, VehicleSharesEditor} from './vehicle-shares-editor';
@@ -152,13 +153,16 @@ export function PaymentReversalDialog({
 function ReversalForm({payment, financingId, onClose}: {payment: FinancingPaymentView; financingId: string; onClose: () => void}) {
   const [key] = React.useState(newKey);
   const [reason, setReason] = React.useState('');
-  const [date, setDate] = React.useState(todayCivilDate());
+  const [today] = React.useState(todayCivilDate);
+  const [date, setDate] = React.useState(today);
+  const dateError = date ? reversalDateError(date, payment.paymentDate, today) : null;
   const {submitting, error, run} = useSubmit(onClose, 'Pagamento estornado');
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
+        if (dateError) return;
         void run(() => reversePaymentAction(payment.id, financingId, {idempotencyKey: key, reason, reversalDate: date}));
       }}
     >
@@ -172,13 +176,22 @@ function ReversalForm({payment, financingId, onClose}: {payment: FinancingPaymen
         {payment.installmentNumber !== null && ` da parcela ${payment.installmentNumber}`}. A parcela volta a ficar em aberto pelo
         mesmo valor.
       </p>
-      <FormField label="Data do estorno" htmlFor="vf-rev-date" required>
-        <Input id="vf-rev-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+      <FormField label="Data do estorno" htmlFor="vf-rev-date" error={dateError ?? undefined} required>
+        <Input
+          id="vf-rev-date"
+          type="date"
+          value={date}
+          min={payment.paymentDate}
+          max={today}
+          onChange={(e) => setDate(e.target.value)}
+          aria-invalid={dateError ? true : undefined}
+          required
+        />
       </FormField>
       <FormField label="Motivo" htmlFor="vf-rev-reason" required>
         <Textarea id="vf-rev-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} required />
       </FormField>
-      <Actions submitting={submitting} label="Estornar" onClose={onClose} disabled={!reason.trim()} />
+      <Actions submitting={submitting} label="Estornar" onClose={onClose} disabled={!reason.trim() || Boolean(dateError)} />
     </form>
   );
 }

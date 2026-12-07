@@ -11,10 +11,12 @@ import {revalidatePath} from 'next/cache';
 
 import {ROUTES} from '@/constants/routes/paths';
 import type {ActionResult} from '@/features/organization/shared/action-result';
+import {todayCivilDate} from '@/lib/formatting/date';
 import {zodFieldErrors} from '@/lib/validators/zod-field-errors';
 
 import type {FinancingAction} from '../constants';
 import {buildContractDraft, sumSharePercent, toCreatePayload} from '../model/contract-draft';
+import {paymentDateError, reversalDateError} from '../model/movement-dates';
 import {validateCreditorAllocation} from '../model/payment-preview';
 import {isReceiptPathFor} from '../model/receipt-path';
 import {mapFinancingRpcError} from '../model/rpc-errors';
@@ -236,6 +238,8 @@ export async function registerPaymentAction(
     return {success: false, error: 'Verifique os campos do pagamento.', fieldErrors: zodFieldErrors(parsed.error.issues)};
   }
   const data = parsed.data;
+  const dateError = paymentDateError(data.paymentDate, todayCivilDate());
+  if (dateError) return {success: false, error: dateError, fieldErrors: {paymentDate: dateError}};
   if (data.lateChargesCents > data.amountCents) {
     return {success: false, error: 'Encargos de atraso não podem passar do valor pago.'};
   }
@@ -281,6 +285,18 @@ export async function reversePaymentAction(
   const parsed = reversePaymentSchema.safeParse(input);
   if (!parsed.success) {
     return {success: false, error: 'Verifique os campos do estorno.', fieldErrors: zodFieldErrors(parsed.error.issues)};
+  }
+  // P4: a data do pagamento original vem do banco (RLS da empresa); a RPC confere de novo (migration 118).
+  const {data: original} = await resolved.access.supabase
+    .from('vehicle_financing_payments')
+    .select('payment_date')
+    .eq('company_id', resolved.access.companyId)
+    .eq('id', paymentId)
+    .maybeSingle();
+  const originalDate = (original as {payment_date?: string} | null)?.payment_date;
+  if (originalDate) {
+    const dateError = reversalDateError(parsed.data.reversalDate, originalDate, todayCivilDate());
+    if (dateError) return {success: false, error: dateError, fieldErrors: {reversalDate: dateError}};
   }
   const {data: reversal, error} = await resolved.access.supabase.rpc('reverse_vehicle_financing_payment', {
     p_payment_id: paymentId,

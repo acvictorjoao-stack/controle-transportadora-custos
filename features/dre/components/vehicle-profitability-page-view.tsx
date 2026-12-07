@@ -3,6 +3,7 @@
 import * as React from 'react';
 
 import {PageTemplate} from '@/components/layout/page-template';
+import type {AnalyticsExportSupplement} from '@/features/analytics-nav/types';
 import {ROUTES} from '@/constants/routes/paths';
 import type {
   VehicleHighlightItem,
@@ -54,6 +55,8 @@ export interface VehicleProfitabilityPageViewProps {
   error?: string | null;
   /** Seção opcional exibida depois da análise (ex.: integrações aditivas). */
   extraContent?: React.ReactNode;
+  /** Linhas extras da exportação Excel/PDF (integrações aditivas). */
+  exportSupplement?: AnalyticsExportSupplement | null;
 }
 
 function VehicleProfitabilityPageView({
@@ -73,6 +76,7 @@ function VehicleProfitabilityPageView({
   comparisons,
   error = null,
   extraContent,
+  exportSupplement = null,
 }: VehicleProfitabilityPageViewProps) {
   const [breadcrumbItems, setBreadcrumbItems] =
     React.useState<BreadcrumbItem[]>(DEFAULT_CRUMBS);
@@ -105,6 +109,7 @@ function VehicleProfitabilityPageView({
         comparisons={comparisonMap}
         error={error}
         onBreadcrumbTrailChange={setBreadcrumbItems}
+        exportSupplement={exportSupplement}
       />
       {extraContent}
     </PageTemplate>

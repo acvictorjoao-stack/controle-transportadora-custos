@@ -46,9 +46,20 @@ const contractInput = {
   vehicles: [{vehicleId: V1, sharePercent: 100}],
 };
 
+/** Leitura do pagamento original no estorno (P4): data de 10/01/2026. */
+interface LookupChain {
+  select: () => LookupChain;
+  eq: () => LookupChain;
+  maybeSingle: () => Promise<{data: {payment_date: string}; error: null}>;
+}
+function paymentLookup(): LookupChain {
+  const chain: LookupChain = {select: () => chain, eq: () => chain, maybeSingle: async () => ({data: {payment_date: '2026-01-10'}, error: null})};
+  return chain;
+}
+
 beforeEach(() => {
   rpc.mockReset();
-  access.value = {supabase: {rpc}, companyId: COMPANY, moduleEnabled: true, can: {...ALL}};
+  access.value = {supabase: {rpc, from: paymentLookup}, companyId: COMPANY, moduleEnabled: true, can: {...ALL}};
 });
 
 describe('server actions: habilitação e permissão conferidas no servidor', () => {

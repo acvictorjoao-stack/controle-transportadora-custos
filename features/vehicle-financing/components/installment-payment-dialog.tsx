@@ -26,6 +26,7 @@ import {
   RECEIPT_MAX_BYTES,
 } from '../constants';
 import {centsToInput, formatCents, parseBrlToCents} from '../model/format';
+import {paymentDateError} from '../model/movement-dates';
 import {
   chargesLeftUnapplied,
   openComposition,
@@ -80,7 +81,9 @@ function PaymentForm({
   const router = useRouter();
   const toast = useToast();
   const [idempotencyKey] = React.useState(newKey);
-  const [paymentDate, setPaymentDate] = React.useState(todayCivilDate());
+  const [today] = React.useState(todayCivilDate);
+  const [paymentDate, setPaymentDate] = React.useState(today);
+  const dateError = paymentDate ? paymentDateError(paymentDate, today) : null;
   const [amount, setAmount] = React.useState(centsToInput(installment.openCents));
   const [lateCharges, setLateCharges] = React.useState('');
   const [method, setMethod] = React.useState<FinancingPaymentMethod | ''>('');
@@ -160,6 +163,10 @@ function PaymentForm({
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     setFormError(null);
+    if (dateError) {
+      setFormError(dateError);
+      return;
+    }
     if (!preview?.ok) {
       setFormError(preview && !preview.ok ? preview.message : 'Informe o valor pago.');
       return;
@@ -227,8 +234,16 @@ function PaymentForm({
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField label="Data do pagamento" htmlFor="vfp-date" required>
-          <Input id="vfp-date" type="date" value={paymentDate} onChange={(e) => setPaymentDate(e.target.value)} required />
+        <FormField label="Data do pagamento" htmlFor="vfp-date" error={dateError ?? undefined} required>
+          <Input
+            id="vfp-date"
+            type="date"
+            value={paymentDate}
+            max={today}
+            onChange={(e) => setPaymentDate(e.target.value)}
+            aria-invalid={dateError ? true : undefined}
+            required
+          />
         </FormField>
         <FormField label="Valor pago" htmlFor="vfp-amount" hint="Inclui multa e juros de atraso, se houver." required>
           <MoneyInput id="vfp-amount" value={amount} onChange={setAmount} required />
@@ -374,7 +389,7 @@ function PaymentForm({
         <Button type="button" variant="outline" onClick={onClose}>
           Cancelar
         </Button>
-        <Button type="submit" disabled={submitting || !preview?.ok}>
+        <Button type="submit" disabled={submitting || !preview?.ok || Boolean(dateError)}>
           {submitting ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
           Confirmar pagamento
         </Button>
