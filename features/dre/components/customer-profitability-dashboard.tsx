@@ -386,7 +386,7 @@ function CustomerProfitabilityDashboard({
         </div>
       </Section>
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <RevenueCostProfitChart
             points={chartPoints}
