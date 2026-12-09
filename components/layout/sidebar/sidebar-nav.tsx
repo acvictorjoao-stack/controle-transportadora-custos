@@ -71,7 +71,7 @@ function SidebarNav() {
       data-slot="sidebar-nav"
       aria-label="Navegação principal"
       className={cn(
-        'min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-color:var(--sidebar-accent-hover)_transparent] [scrollbar-width:thin]',
+        'relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 py-3 [scrollbar-color:var(--sidebar-accent-hover)_transparent] [scrollbar-width:thin]',
         collapsed ? 'space-y-1' : 'space-y-3',
       )}
     >
