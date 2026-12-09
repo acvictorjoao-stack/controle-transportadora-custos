@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 
 import {DataTable} from '@/components/data-display/data-table';
-import {StatCard} from '@/components/data-display/stat-card';
+import {STAT_CARD_GRID_CLASS, StatCard} from '@/components/data-display/stat-card';
 import {TableContainer} from '@/components/data-display/table-container';
 import {Section} from '@/components/layout/section';
 import {Alert, AlertDescription} from '@/components/ui/alert';
@@ -271,7 +271,7 @@ function OperationalDreView({
           <h3 className="mb-3 text-sm font-medium text-muted-foreground">
             Indicadores
           </h3>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 xl:grid-cols-5">
+          <div className={STAT_CARD_GRID_CLASS}>
             <StatCard
               title="Receita/km"
               value={formatRatio(indicators.revenuePerKm, '/km')}
@@ -328,7 +328,7 @@ function OperationalDreView({
           <h3 className="mb-3 text-sm font-medium text-muted-foreground">
             Custos por Centro
           </h3>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className={STAT_CARD_GRID_CLASS}>
             {displayCenters.length === 0 ? (
               <p className="col-span-full text-sm text-muted-foreground">
                 Sem dados para o período selecionado.

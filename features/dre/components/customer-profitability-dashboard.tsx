@@ -3,7 +3,7 @@
 import * as React from 'react';
 
 import {DataTable} from '@/components/data-display/data-table';
-import {StatCard} from '@/components/data-display/stat-card';
+import {STAT_CARD_GRID_CLASS, StatCard} from '@/components/data-display/stat-card';
 import {TableContainer} from '@/components/data-display/table-container';
 import {Section} from '@/components/layout/section';
 import {Alert, AlertDescription} from '@/components/ui/alert';
@@ -334,7 +334,7 @@ function CustomerProfitabilityDashboard({
         title="Indicadores"
         description="Quanto cada cliente realmente deixa de lucro no período."
       >
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-4">
+        <div className={STAT_CARD_GRID_CLASS}>
           <StatCard
             title="Receita Total"
             value={revenueDisplay}
@@ -402,7 +402,7 @@ function CustomerProfitabilityDashboard({
         />
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
         <div className="xl:col-span-2">
           <Section
             title="Ranking de Clientes"
