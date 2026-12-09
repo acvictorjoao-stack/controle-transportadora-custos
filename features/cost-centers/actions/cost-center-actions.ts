@@ -10,6 +10,7 @@ import {
   getUserCompanyMembership,
   COMPANY_ACCESS_DENIED,
 } from '@/lib/auth/company';
+import {revalidateCostCentersSelect} from '@/lib/cache/reference-data';
 import {zodFieldErrors} from '@/lib/validators/zod-field-errors';
 import type {ActionResult} from '@/features/organization/shared/action-result';
 
@@ -28,9 +29,7 @@ function revalidateCostCenterPaths(companyId: string) {
   revalidatePath(ROUTES.contasAPagar);
   revalidatePath(ROUTES.contasAReceber);
   revalidatePath(ROUTES.financeiro);
-  void import('@/lib/cache/reference-data').then(({revalidateCostCentersSelect}) => {
-    revalidateCostCentersSelect(companyId);
-  });
+  revalidateCostCentersSelect(companyId);
 }
 
 async function resolveCostCenterAccess(

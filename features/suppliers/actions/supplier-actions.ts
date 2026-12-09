@@ -11,6 +11,7 @@ import {
   getServerSupabaseClient,
   getUserCompanyMembership,
 } from '@/lib/auth/company';
+import {revalidateSuppliersSelect} from '@/lib/cache/reference-data';
 import {zodFieldErrors, zodValidationSummary} from '@/lib/validators/zod-field-errors';
 
 import {
@@ -44,9 +45,7 @@ function revalidateSupplierPaths(supplierId?: string, companyId?: string) {
     revalidatePath(ROUTES.fornecedorDetail(supplierId));
   }
   if (companyId) {
-    void import('@/lib/cache/reference-data').then(({revalidateSuppliersSelect}) => {
-      revalidateSuppliersSelect(companyId);
-    });
+    revalidateSuppliersSelect(companyId);
   }
 }
 

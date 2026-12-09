@@ -11,6 +11,7 @@ import {
   getServerSupabaseClient,
   getUserCompanyMembership,
 } from '@/lib/auth/company';
+import {revalidateCustomersSelect} from '@/lib/cache/reference-data';
 import {isCompanyStoragePath, STORAGE_PATH_OUTSIDE_COMPANY} from '@/lib/storage/private-files';
 import {zodFieldErrors, zodValidationSummary} from '@/lib/validators/zod-field-errors';
 
@@ -58,9 +59,7 @@ function revalidateCustomerPaths(customerId?: string, companyId?: string) {
     revalidatePath(ROUTES.clienteDetail(customerId));
   }
   if (companyId) {
-    void import('@/lib/cache/reference-data').then(({revalidateCustomersSelect}) => {
-      revalidateCustomersSelect(companyId);
-    });
+    revalidateCustomersSelect(companyId);
   }
 }
 
