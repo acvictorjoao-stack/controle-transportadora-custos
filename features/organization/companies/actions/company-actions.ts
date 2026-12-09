@@ -10,6 +10,7 @@ import {
   requireCompanyMembership,
   COMPANY_ACCESS_DENIED,
 } from '@/lib/auth/company';
+import {revalidateCompanyProfile} from '@/lib/cache/reference-data';
 import {isCompanyStoragePath, STORAGE_PATH_OUTSIDE_COMPANY} from '@/lib/storage/private-files';
 import {zodFieldErrors} from '@/lib/validators/zod-field-errors';
 import type {ActionResult} from '@/features/organization/shared/action-result';
@@ -34,9 +35,7 @@ function revalidateOrganizationPaths(companyId?: string) {
   revalidatePath(ROUTES.filiais);
   revalidatePath(ROUTES.configuracoes);
   if (companyId) {
-    void import('@/lib/cache/reference-data').then(({revalidateCompanyProfile}) => {
-      revalidateCompanyProfile(companyId);
-    });
+    revalidateCompanyProfile(companyId);
   }
 }
 

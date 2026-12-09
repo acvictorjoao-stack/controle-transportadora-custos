@@ -10,6 +10,7 @@ import {
   getUserCompanyMembership,
   COMPANY_ACCESS_DENIED,
 } from '@/lib/auth/company';
+import {revalidateBranchesSelect} from '@/lib/cache/reference-data';
 import {zodFieldErrors} from '@/lib/validators/zod-field-errors';
 import type {ActionResult} from '@/features/organization/shared/action-result';
 
@@ -27,9 +28,7 @@ function revalidateBranchPaths(companyId: string) {
   revalidatePath(ROUTES.filiais);
   revalidatePath(ROUTES.dashboard);
   revalidatePath(ROUTES.empresas);
-  void import('@/lib/cache/reference-data').then(({revalidateBranchesSelect}) => {
-    revalidateBranchesSelect(companyId);
-  });
+  revalidateBranchesSelect(companyId);
 }
 
 async function resolveBranchAccess(
