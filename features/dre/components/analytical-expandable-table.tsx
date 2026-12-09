@@ -350,7 +350,13 @@ function AnalyticalExpandableTable<TGroup, TDetail>({
     <div className={className}>
       {heading}
       <div className="overflow-hidden rounded-xl border border-border bg-card shadow-card">
-        <div className="overflow-x-auto">
+        {/*
+          `@container`: a área expandida abaixo mede a largura VISÍVEL deste
+          contêiner (100cqw). Sem isso, a tabela de detalhe (aninhada numa
+          célula com colSpan) empurrava a largura da tabela de grupos e a única
+          barra de rolagem ficava no fim da tabela inteira.
+        */}
+        <div className="@container overflow-x-auto">
           <table className="w-full caption-bottom text-sm">
             <thead>
               <tr className="border-b border-border bg-muted/50">
@@ -406,7 +412,12 @@ function AnalyticalExpandableTable<TGroup, TDetail>({
                     {expanded ? (
                       <tr className="border-b border-border bg-muted/20">
                         <td colSpan={colSpan} className="p-0">
-                          <div className="px-4 py-3">
+                          {/*
+                            Largura = área visível da tabela de grupos e fixa à
+                            esquerda: a tabela de detalhe rola dentro do próprio
+                            contêiner, logo abaixo do seu cabeçalho.
+                          */}
+                          <div className="sticky left-0 w-[100cqw] px-4 py-3">
                             {loading && !details ? (
                               <div className="space-y-2">
                                 <Skeleton className="h-8 w-full" />
@@ -422,7 +433,7 @@ function AnalyticalExpandableTable<TGroup, TDetail>({
                               </p>
                             ) : null}
                             {details && details.length > 0 ? (
-                              <div className="overflow-x-auto rounded-lg border border-border bg-background">
+                              <div className="@container overflow-x-auto rounded-lg border border-border bg-background">
                                 <table className="w-full text-sm">
                                   <thead>
                                     <tr className="border-b border-border bg-muted/30">
@@ -491,9 +502,12 @@ function AnalyticalExpandableTable<TGroup, TDetail>({
                                             <tr className="border-b border-border bg-muted/10 last:border-0">
                                               <td
                                                 colSpan={detailColSpan}
-                                                className="px-3 py-3"
+                                                className="p-0"
                                               >
-                                                {renderDetailExpansion?.(detail)}
+                                                {/* Mesmo princípio: o detalhamento ocupa a área visível da tabela de detalhe. */}
+                                                <div className="sticky left-0 w-[100cqw] px-3 py-3">
+                                                  {renderDetailExpansion?.(detail)}
+                                                </div>
                                               </td>
                                             </tr>
                                           ) : null}

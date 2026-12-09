@@ -88,7 +88,7 @@ function CategoryBlock({
         onClick={onToggle}
         disabled={!canExpand}
         className={cn(
-          'flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors',
+          'flex w-full flex-wrap items-center gap-3 px-3 py-2.5 text-left transition-colors',
           canExpand ? 'hover:bg-muted/40' : 'opacity-70',
         )}
         aria-expanded={expanded}
@@ -103,12 +103,20 @@ function CategoryBlock({
         <span className="text-base leading-none" aria-hidden>
           {category.icon}
         </span>
-        <span className="min-w-0 flex-1 font-medium">{category.label}</span>
-        <span className="font-financial text-sm">{formatCurrencyBr(category.total)}</span>
-        <span className="w-14 text-right text-xs text-muted-foreground">
-          {category.percentOfCost === null
-            ? '—'
-            : formatPercent(category.percentOfCost)}
+        {/*
+          Em larguras estreitas (celular), valor e percentual descem para a
+          linha de baixo, à direita, em vez de o rótulo invadir o valor.
+        */}
+        <span className="min-w-24 flex-1 font-medium [overflow-wrap:anywhere]">
+          {category.label}
+        </span>
+        <span className="ml-auto flex items-center gap-3">
+          <span className="font-financial text-sm">{formatCurrencyBr(category.total)}</span>
+          <span className="w-14 text-right text-xs text-muted-foreground">
+            {category.percentOfCost === null
+              ? '—'
+              : formatPercent(category.percentOfCost)}
+          </span>
         </span>
       </button>
 

@@ -53,6 +53,21 @@ export interface OperationalDreRouteCostsProps {
   }) => void;
 }
 
+/**
+ * Apresentação da tabela de viagens (só CSS): datas, códigos e valores numa
+ * linha só; Motorista e Cliente quebram linha, mas com largura mínima legível.
+ * Quando não cabe, a tabela rola horizontalmente no próprio contêiner.
+ *
+ * A largura mínima dos nomes depende da largura do contêiner da tabela
+ * (container query): com 72rem ou mais tudo cabe sem rolagem, então os nomes
+ * cedem espaço (8rem); abaixo disso a tabela já rola e os nomes ganham um
+ * pouco mais (10rem), sem empurrar demais as colunas financeiras.
+ */
+const NOWRAP = 'whitespace-nowrap';
+const MIN_W_DRIVER = 'min-w-40 @6xl:min-w-32';
+const MIN_W_CUSTOMER = 'min-w-40 @6xl:min-w-32';
+const MIN_W_ROUTE = 'min-w-48';
+
 function formatMoney(value: number): string {
   return formatCurrencyBr(value);
 }
@@ -123,6 +138,10 @@ function OperationalDreRouteCosts({
       {
         id: 'route',
         header: 'Rota',
+        // A tabela de viagens não alarga mais esta tabela; sem largura mínima
+        // a coluna da rota (com os comparativos) ficaria espremida.
+        className: MIN_W_ROUTE,
+        headerClassName: MIN_W_ROUTE,
         cell: (row) => {
           const delta = comparisons?.get(row.dimensionKey);
           return (
@@ -164,6 +183,7 @@ function OperationalDreRouteCosts({
       {
         id: 'revenue',
         header: 'Receita Total',
+        className: NOWRAP,
         cell: (row) =>
           costsOnlyMode
             ? formatOptionalMoney(null)
@@ -172,11 +192,13 @@ function OperationalDreRouteCosts({
       {
         id: 'cost',
         header: 'Custos Totais',
+        className: NOWRAP,
         cell: (row) => formatMoney(row.totalCost),
       },
       {
         id: 'profit',
         header: 'Lucro',
+        className: NOWRAP,
         cell: (row) => (
           <span className={optionalResultClass(row.totalProfit)}>
             {formatOptionalMoney(row.totalProfit)}
@@ -186,17 +208,20 @@ function OperationalDreRouteCosts({
       {
         id: 'margin',
         header: 'Margem',
+        className: NOWRAP,
         cell: (row) =>
           row.marginPercent === null ? '—' : formatPercent(row.marginPercent),
       },
       {
         id: 'costPerKm',
         header: 'Custo/KM',
+        className: NOWRAP,
         cell: (row) => formatRatio(row.costPerKm, '/km'),
       },
       {
         id: 'revenuePerKm',
         header: 'Receita/KM',
+        className: NOWRAP,
         cell: (row) => formatRatio(row.revenuePerKm, '/km'),
       },
     ],
@@ -210,37 +235,51 @@ function OperationalDreRouteCosts({
       {
         id: 'date',
         header: 'Data',
+        className: NOWRAP,
+        headerClassName: NOWRAP,
         cell: (row) => formatDateBr(row.date),
       },
       {
         id: 'tripNumber',
         header: 'Viagem',
+        className: NOWRAP,
+        headerClassName: NOWRAP,
         cell: (row) => row.tripNumber,
       },
       {
         id: 'vehicle',
         header: 'Veículo',
+        className: NOWRAP,
+        headerClassName: NOWRAP,
         cell: (row) => row.vehicleLabel ?? '—',
       },
       {
         id: 'driver',
         header: 'Motorista',
+        className: MIN_W_DRIVER,
+        headerClassName: MIN_W_DRIVER,
         cell: (row) => row.driverLabel ?? '—',
       },
       {
         id: 'customer',
         header: 'Cliente',
+        className: MIN_W_CUSTOMER,
+        headerClassName: MIN_W_CUSTOMER,
         cell: (row) => row.customerLabel ?? '—',
       },
       {
         id: 'km',
         header: 'KM',
+        className: NOWRAP,
+        headerClassName: NOWRAP,
         cell: (row) =>
           row.distanceKm.toLocaleString('pt-BR', {maximumFractionDigits: 1}),
       },
       {
         id: 'revenue',
         header: 'Receita',
+        className: NOWRAP,
+        headerClassName: NOWRAP,
         cell: (row) =>
           costsOnlyMode
             ? formatOptionalMoney(null)
@@ -249,11 +288,15 @@ function OperationalDreRouteCosts({
       {
         id: 'cost',
         header: 'Custos',
+        className: NOWRAP,
+        headerClassName: NOWRAP,
         cell: (row) => formatMoney(row.cost),
       },
       {
         id: 'profit',
         header: 'Lucro',
+        className: NOWRAP,
+        headerClassName: NOWRAP,
         cell: (row) => (
           <span className={optionalResultClass(row.profit)}>
             {formatOptionalMoney(row.profit)}
@@ -263,12 +306,15 @@ function OperationalDreRouteCosts({
       {
         id: 'margin',
         header: 'Margem',
+        className: NOWRAP,
+        headerClassName: NOWRAP,
         cell: (row) =>
           row.marginPercent === null ? '—' : formatPercent(row.marginPercent),
       },
       {
         id: 'actions',
         header: '',
+        className: NOWRAP,
         cell: (row) => (
           <Link
             href={ROUTES.viagemDetail(row.id)}
