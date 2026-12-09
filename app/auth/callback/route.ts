@@ -1,8 +1,8 @@
-import {type EmailOtpType} from '@supabase/supabase-js';
 import {type NextRequest, NextResponse} from 'next/server';
 
 import {ROUTES} from '@/constants/routes/paths';
 import {logAuthError} from '@/lib/auth/auth-errors';
+import {resolveAllowedCallbackOtpType} from '@/lib/auth/callback-otp';
 import {
   getRecoveryInvalidLoginUrl,
   isPasswordUpdateRoute,
@@ -24,12 +24,14 @@ function resolveSafeNextPath(next: string | null): string {
 
 /**
  * Troca code (PKCE) ou token_hash (OTP e-mail) por sessão em cookies SSR.
+ * Via token_hash, só aceita o tipo `recovery` (não há cadastro público nem
+ * convite por e-mail; ver lib/auth/callback-otp.ts).
  */
 export async function GET(request: NextRequest) {
   const {searchParams, origin} = new URL(request.url);
   const code = searchParams.get('code');
   const tokenHash = searchParams.get('token_hash');
-  const typeParam = searchParams.get('type');
+  const otpType = resolveAllowedCallbackOtpType(searchParams.get('type'));
   const nextPath = resolveSafeNextPath(searchParams.get('next'));
 
   if (code) {
@@ -47,7 +49,7 @@ export async function GET(request: NextRequest) {
     }
 
     logAuthError(error, 'auth.callback.exchangeCodeForSession');
-  } else if (tokenHash && typeParam) {
+  } else if (tokenHash && otpType) {
     const redirectUrl = new URL(nextPath, origin);
     const redirectResponse = NextResponse.redirect(redirectUrl);
     const {supabase, response} = createRouteHandlerClient(
@@ -56,7 +58,7 @@ export async function GET(request: NextRequest) {
     );
 
     const {error} = await supabase.auth.verifyOtp({
-      type: typeParam as EmailOtpType,
+      type: otpType,
       token_hash: tokenHash,
     });
 

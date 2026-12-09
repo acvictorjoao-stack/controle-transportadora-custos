@@ -23,6 +23,18 @@ enabled = false
 [auth]
 enabled = true
 site_url = "http://localhost:3000"
+# Acesso só por provisionamento administrativo (Portal Master e Usuários, via
+# auth.admin.createUser com service_role). O auto-cadastro público fica
+# desligado; login, recuperação de senha e criação administrativa continuam.
+# Em produção, a mesma regra é a opção "Allow new users to sign up" desligada
+# no painel do Supabase (ver docs/authentication.md, "Cadastro público").
+# Atenção: NUNCA rode `supabase config push` com este arquivo, porque ele
+# levaria o site_url local para a produção.
+enable_signup = false
+enable_anonymous_sign_ins = false
+
+[auth.email]
+enable_signup = false
 
 [studio]
 enabled = true
