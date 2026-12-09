@@ -14,7 +14,40 @@ Documentação da infraestrutura de autenticação (Sprint 10 — Portal Master)
 | Método | E-mail e senha |
 | Sessão | Cookies HTTP via `@supabase/ssr` |
 | Refresh | Middleware + `onAuthStateChange` no cliente |
-| Cadastro público | **Não implementado** |
+| Cadastro público | **Desligado**: acesso só por provisionamento administrativo (ver abaixo) |
+
+---
+
+## Cadastro público
+
+O FleetControl não tem auto-cadastro. Toda conta nasce por um destes dois caminhos, ambos via `auth.admin.createUser` com `service_role` (`features/master/provisioning/repositories/auth.repository.ts`):
+
+- **Portal Master > Nova Empresa:** cria o administrador da empresa.
+- **Usuários > Criar usuário:** cria membros da própria empresa e exige `members:invite` ou `members:write`.
+
+O app não tem convite por e-mail: o "convite" é a criação com senha temporária.
+
+### As camadas
+
+| Camada | O que garante | Onde |
+|---|---|---|
+| Supabase Auth | `POST /auth/v1/signup`, link mágico ou OTP para e-mail novo e login anônimo respondem 422 `signup_disabled` | **Produção:** painel > Authentication > Sign In / Providers > "Allow new users to sign up" **desligado**. **Local:** `supabase/config.toml` (`enable_signup = false`) |
+| Código | Nenhuma chamada a `signUp`, `signInWithOtp`, `signInWithOAuth`, `signInAnonymously`, `inviteUserByEmail` ou `generateLink`. Criação de conta só no repositório administrativo | `supabase/auth/__tests__/public-signup-disabled.test.ts` |
+| Callback | `/auth/callback` só troca `token_hash` do tipo `recovery`; `signup`, `invite`, `magiclink` e `email` são recusados | `lib/auth/callback-otp.ts` |
+| Login | Conta autenticada sem vínculo ativo com empresa ativa é desconectada no login (`checkTenantAccess`); RLS nega tudo a quem não é membro | `supabase/auth/actions.ts`, policies |
+
+Desligar o cadastro no Supabase **não** afeta:
+- login por senha;
+- recuperação de senha (`/recover`);
+- `admin.createUser`, `/invite` e `admin/generate_link`, que são rotas de `service_role` e não checam a opção (conferido no código do GoTrue v2.199.0).
+
+### Conferência depois de mudar a produção
+
+1. `GET /auth/v1/settings` com a chave publicável deve mostrar `"disable_signup": true`.
+2. **Só depois do passo 1:** `POST /auth/v1/signup` com um e-mail inexistente deve responder 422 `signup_disabled` sem criar nada. Com a opção ainda ligada, esse POST **criaria** uma conta.
+3. Login de um usuário existente, "Esqueci a senha" e "Criar usuário" continuam funcionando.
+
+> Não use `supabase config push` com o `config.toml` deste repositório: ele levaria o `site_url` local para a produção.
 
 ---
 
