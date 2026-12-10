@@ -11,6 +11,7 @@ import {
   buildDemoPayrollDefinitions,
   buildDemoTireDefinitions,
   buildDemoTripDefinitions,
+  buildDemoTripOdometers,
   demoBucketedDaysAgo,
   demoTripDaysAgo,
   getDemoCatalogMetadata,
@@ -101,6 +102,30 @@ describe('demo seed catalog', () => {
     expect(older.length).toBeGreaterThan(0);
     expect(Math.min(...trips.map((trip) => trip.daysAgo))).toBeGreaterThanOrEqual(1);
     expect(Math.max(...trips.map((trip) => trip.daysAgo))).toBeLessThanOrEqual(180);
+  });
+
+  it('encadeia odômetros por veículo: concluídas com final > inicial e sem sobreposição (migration 119)', () => {
+    const trips = buildDemoTripDefinitions();
+    const odometers = buildDemoTripOdometers(trips);
+    const byVehicle = new Map<string, Array<[number, number]>>();
+    for (const trip of trips) {
+      const reading = odometers.get(trip.key);
+      expect(reading).toBeDefined();
+      if (trip.status !== 'completed') {
+        expect(reading!.finalOdometerKm).toBeNull();
+        continue;
+      }
+      expect(reading!.finalOdometerKm!).toBeGreaterThan(reading!.initialOdometerKm);
+      const list = byVehicle.get(trip.vehicleKey) ?? [];
+      list.push([reading!.initialOdometerKm, reading!.finalOdometerKm!]);
+      byVehicle.set(trip.vehicleKey, list);
+    }
+    for (const list of byVehicle.values()) {
+      list.sort((a, b) => a[0] - b[0]);
+      for (let i = 1; i < list.length; i += 1) {
+        expect(list[i]![0]).toBeGreaterThanOrEqual(list[i - 1]![1]);
+      }
+    }
   });
 
   it('garante zero duplicidade busy por veículo e motorista', () => {

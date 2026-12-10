@@ -388,8 +388,12 @@ insert into _ids select 'title9', id from _title where trip_id = '10000000-0000-
 select pg_temp.expect('título pendente de viagem aberta não vira receita nas estatísticas',
   (public.get_financial_stats('a0000000-0000-4000-8000-000000000001') ->> 'revenue')::numeric = 0);
 
+-- Migration 119: a conclusão exige veículo e odômetro inicial/final válidos.
+insert into public.vehicles (id, company_id, plate, vehicle_type)
+values ('1e000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'TRV0001', 'truck');
 update public.trips
-set trip_status = 'completed', completed_at = now()
+set trip_status = 'completed', completed_at = now(),
+    vehicle_id = '1e000000-0000-4000-8000-000000000001', initial_odometer_km = 1000, final_odometer_km = 1500
 where id = '10000000-0000-4000-8000-000000000009';
 
 select pg_temp.expect('viagem concluída conta uma única vez',

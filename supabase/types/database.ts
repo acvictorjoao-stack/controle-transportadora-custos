@@ -5898,6 +5898,76 @@ export type Database = {
           },
         ]
       }
+      trip_odometer_corrections: {
+        Row: {
+          company_id: string
+          corrected_at: string
+          corrected_by: string
+          corrected_by_name: string | null
+          id: string
+          new_final_odometer_km: number
+          new_initial_odometer_km: number
+          previous_final_odometer_km: number | null
+          previous_initial_odometer_km: number | null
+          reason: string
+          transaction_id: number
+          trip_id: string
+          vehicle_id: string | null
+        }
+        Insert: {
+          company_id: string
+          corrected_at?: string
+          corrected_by: string
+          corrected_by_name?: string | null
+          id?: string
+          new_final_odometer_km: number
+          new_initial_odometer_km: number
+          previous_final_odometer_km?: number | null
+          previous_initial_odometer_km?: number | null
+          reason: string
+          transaction_id?: number
+          trip_id: string
+          vehicle_id?: string | null
+        }
+        Update: {
+          company_id?: string
+          corrected_at?: string
+          corrected_by?: string
+          corrected_by_name?: string | null
+          id?: string
+          new_final_odometer_km?: number
+          new_initial_odometer_km?: number
+          previous_final_odometer_km?: number | null
+          previous_initial_odometer_km?: number | null
+          reason?: string
+          transaction_id?: number
+          trip_id?: string
+          vehicle_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trip_odometer_corrections_company_id_fkey"
+            columns: ["company_id"]
+            isOneToOne: false
+            referencedRelation: "companies"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_odometer_corrections_trip_id_fkey"
+            columns: ["trip_id"]
+            isOneToOne: false
+            referencedRelation: "trips"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trip_odometer_corrections_vehicle_id_fkey"
+            columns: ["vehicle_id"]
+            isOneToOne: false
+            referencedRelation: "vehicles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trip_history: {
         Row: {
           action: string
@@ -7585,6 +7655,15 @@ export type Database = {
       company_has_active_members: {
         Args: { p_company_id: string }
         Returns: boolean
+      }
+      correct_trip_odometer: {
+        Args: {
+          p_final_odometer_km: number
+          p_initial_odometer_km: number
+          p_reason: string
+          p_trip_id: string
+        }
+        Returns: string
       }
       company_module_enabled: {
         Args: { p_company_id: string; p_module_code: string }

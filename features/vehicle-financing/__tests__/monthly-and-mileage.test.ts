@@ -227,7 +227,7 @@ describe('rateio mensal por km', () => {
     expect(result.allocatedCents + result.unallocatedCents).toBe(186_000);
   });
 
-  it('ignora viagens não concluídas, excluídas ou sem km; usa km planejado e informa a origem', () => {
+  it('ignora viagens não concluídas, excluídas ou sem km real; km planejado fica fora do rateio (só informado)', () => {
     const result = allocateFinancingCostByMonthlyMileage({
       basis: 'financial_cost',
       costs: [{financingId: 'F', vehicleId: 'v1', month: '2026-03-01', amountCents: 100, installments: []}],
@@ -240,10 +240,20 @@ describe('rateio mensal por km', () => {
       ],
     });
     expect(result.allocations.map((a) => [a.tripId, a.amountCents, a.distanceSource])).toEqual([
-      ['P1', 50, 'odometer'],
-      ['P2', 50, 'planned'],
+      ['P1', 100, 'odometer'],
     ]);
-    expect(result.mileage).toEqual([{vehicleId: 'v1', month: '2026-03-01', totalKm: 200, odometerKm: 100, plannedKm: 100, tripCount: 2}]);
+    expect(result.mileage).toEqual([{vehicleId: 'v1', month: '2026-03-01', totalKm: 100, odometerKm: 100, plannedKm: 100, tripCount: 1}]);
+  });
+
+  it('mês só com viagem sem odômetro: custo não rateado, km planejado só informado', () => {
+    const result = allocateFinancingCostByMonthlyMileage({
+      basis: 'financial_cost',
+      costs: [{financingId: 'F', vehicleId: 'v1', month: '2026-03-01', amountCents: 100, installments: []}],
+      trips: [trip('P2', 'v1', '2026-03-06T12:00:00Z', 0, {initialOdometerKm: null, finalOdometerKm: null, plannedDistanceKm: 980})],
+    });
+    expect(result.allocations).toEqual([]);
+    expect(result.unallocated.map((u) => [u.vehicleId, u.reason, u.amountCents])).toEqual([['v1', 'NO_MILEAGE', 100]]);
+    expect(result.mileage).toEqual([{vehicleId: 'v1', month: '2026-03-01', totalKm: 0, odometerKm: 0, plannedKm: 980, tripCount: 0}]);
   });
 
   it('centavos pelo maior resto: 3 viagens iguais dividem R$ 1,00 em 34 + 33 + 33', () => {

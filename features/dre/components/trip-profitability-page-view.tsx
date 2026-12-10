@@ -56,7 +56,7 @@ const SORT_OPTIONS: Array<{value: TripProfitabilitySort; label: string}> = [
   {value: 'date_desc', label: 'Mais recentes'},
 ];
 
-const KM_SOURCE_LABELS = {odometer: 'Odômetro', planned: 'Planejado', none: 'Sem KM'} as const;
+const KM_SOURCE_LABELS = {odometer: 'Odômetro', planned: 'Sem odômetro', none: 'Sem KM'} as const;
 
 function money(value: number | null): string {
   return value === null ? '—' : formatCurrencyBr(value);
@@ -128,7 +128,7 @@ function TripProfitabilityPageView({
           subtitle={`Custos atribuídos às viagens: ${money(summary.allocatedCost)}`}
         />
         <StatCard title="Margem com rateio" value={percent(summary.allocatedMarginPercent)} />
-        <StatCard title="Lucro/KM" value={perKm(summary.profitPerKm)} subtitle="Resultado com rateio ÷ KM operacional" />
+        <StatCard title="Lucro/KM" value={perKm(summary.profitPerKm)} subtitle="Resultado com rateio ÷ KM real" />
       </div>
 
       <Section
@@ -138,11 +138,11 @@ function TripProfitabilityPageView({
       >
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           <StatCard
-            title="KM por odômetro"
+            title="KM real (odômetro)"
             value={`${summary.kmQuality.odometer} de ${summary.tripCount}`}
             subtitle={
               kmIssues > 0
-                ? `${summary.kmQuality.planned} com KM planejado e ${summary.kmQuality.none} sem KM: custo/KM e rateio menos confiáveis.`
+                ? `${kmIssues} sem odômetro${summary.kmQuality.planned > 0 ? ` (${summary.kmQuality.planned} só com KM planejado)` : ''}: ficam fora do custo/KM e do rateio. Corrija em Viagens › Pendências de KM.`
                 : 'Todas as viagens com leitura de odômetro.'
             }
           />
@@ -213,11 +213,16 @@ function TripProfitabilityPageView({
                 headerClassName: 'text-right',
                 cell: (row: TripProfitabilityRow) => (
                   <div className="flex flex-col items-end gap-1">
-                    <span>{row.distanceKm.toLocaleString('pt-BR')}</span>
+                    <span>{row.distanceSource === 'odometer' ? row.distanceKm.toLocaleString('pt-BR') : '—'}</span>
                     {row.distanceSource !== 'odometer' ? (
                       <Badge variant={row.distanceSource === 'none' ? 'destructive' : 'warning'}>
                         {KM_SOURCE_LABELS[row.distanceSource]}
                       </Badge>
+                    ) : null}
+                    {row.distanceSource !== 'odometer' && row.plannedDistanceKm ? (
+                      <span className="text-xs text-muted-foreground" title="KM planejado da rota: só referência, fora do custo/KM e do rateio.">
+                        planejado {row.plannedDistanceKm.toLocaleString('pt-BR')}
+                      </span>
                     ) : null}
                   </div>
                 ),

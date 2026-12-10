@@ -4,6 +4,7 @@ import {mapDatabaseError} from '@/features/master/companies/utils/database-error
 import {
   resolveTripDistanceSource,
   resolveTripOperationalDistanceKm,
+  resolveTripPlannedDistanceKm,
 } from '@/features/trips/utils/trip-distance';
 import {formatPlate} from '@/features/vehicles/utils/vehicle-format';
 import {resolveOperationalDreExpenseDimensionFilter} from '@/features/dre/services/operational-dre-expense-scope';
@@ -229,6 +230,7 @@ function mapTripRow(row: TripRawRow): OperationalDreTripRow {
       finalOdometerKm: row.final_odometer_km,
       plannedDistanceKm: row.planned_distance_km,
     }),
+    plannedDistanceKm: resolveTripPlannedDistanceKm(row.planned_distance_km),
   };
 }
 

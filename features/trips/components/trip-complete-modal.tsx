@@ -40,6 +40,11 @@ function TripCompleteForm({
   onCompleted,
 }: TripCompleteFormProps) {
   const toast = useToast();
+  // Migration 119: a conclusão exige odômetro inicial e final. Viagem sem o
+  // inicial (iniciada antes da regra) pede as duas leituras aqui.
+  const needsInitial = trip.initialOdometerKm === null;
+  const [initialOdometerKm, setInitialOdometerKm] = React.useState('');
+  const [initialOdometerError, setInitialOdometerError] = React.useState<string | null>(null);
   const [finalOdometerKm, setFinalOdometerKm] = React.useState(
     () => trip.finalOdometerKm?.toString() ?? '',
   );
@@ -59,29 +64,47 @@ function TripCompleteForm({
       return;
     }
 
+    if (!trip.vehicleId) {
+      setCompleteError('Informe o veículo da viagem (Editar) antes de concluí-la.');
+      return;
+    }
+
+    let initialKm = trip.initialOdometerKm;
+    if (needsInitial) {
+      const parsedInitial = Number(initialOdometerKm.replace(',', '.'));
+      if (!initialOdometerKm.trim() || !Number.isFinite(parsedInitial) || parsedInitial < 0) {
+        setInitialOdometerError('Informe o KM inicial da viagem.');
+        return;
+      }
+      initialKm = parsedInitial;
+    }
+
     const finalKm = Number(finalOdometerKm.replace(',', '.'));
     if (!finalOdometerKm.trim() || !Number.isFinite(finalKm) || finalKm < 0) {
       setFinalOdometerError('Informe o KM final da viagem.');
       return;
     }
-    if (trip.initialOdometerKm !== null && finalKm < trip.initialOdometerKm) {
-      setFinalOdometerError('O KM final deve ser maior ou igual ao KM inicial.');
+    if (initialKm !== null && finalKm <= initialKm) {
+      setFinalOdometerError('O KM final deve ser maior que o KM inicial.');
       return;
     }
 
     onLoadingChange(true);
     setCompleteError(null);
     setCompletedAtError(null);
+    setInitialOdometerError(null);
     setFinalOdometerError(null);
 
     const result = await completeTripAction(trip.id, {
       completedAt: completedAtIso,
+      ...(needsInitial ? {initialOdometerKm: initialKm} : {}),
       finalOdometerKm: finalKm,
     });
 
     if (!result.success) {
       setCompleteError(result.error ?? 'Não foi possível concluir a viagem.');
       setCompletedAtError(result.fieldErrors?.completedAt ?? null);
+      setInitialOdometerError(result.fieldErrors?.initialOdometerKm ?? null);
       setFinalOdometerError(result.fieldErrors?.finalOdometerKm ?? null);
       onLoadingChange(false);
       return;
@@ -117,8 +140,30 @@ function TripCompleteForm({
           disabled={loading}
         />
       </FormField>
+      {needsInitial ? (
+        <FormField
+          label="KM inicial (odômetro na saída)"
+          htmlFor="complete-trip-initial-odometer"
+          required
+          error={initialOdometerError ?? undefined}
+          hint="Esta viagem foi iniciada sem o KM inicial. Informe a leitura real do odômetro na saída."
+        >
+          <Input
+            id="complete-trip-initial-odometer"
+            type="number"
+            min={0}
+            step="0.01"
+            value={initialOdometerKm}
+            onChange={(event) => {
+              setInitialOdometerKm(event.target.value);
+              setInitialOdometerError(null);
+            }}
+            disabled={loading}
+          />
+        </FormField>
+      ) : null}
       <FormField
-        label="KM final"
+        label="KM final (odômetro na chegada)"
         htmlFor="complete-trip-final-odometer"
         required
         error={finalOdometerError ?? undefined}
@@ -141,6 +186,11 @@ function TripCompleteForm({
           disabled={loading}
         />
       </FormField>
+      <TripDistancePreview initial={needsInitial ? initialOdometerKm : trip.initialOdometerKm} final={finalOdometerKm} />
+      <p className="text-xs text-muted-foreground">
+        O KM realizado é calculado pela diferença entre as leituras e não pode ser alterado depois sem a correção
+        autorizada.
+      </p>
       <div className="flex justify-end gap-2">
         <Button
           type="button"
@@ -160,6 +210,26 @@ function TripCompleteForm({
   );
 }
 
+function TripDistancePreview({initial, final}: {initial: string | number | null; final: string}) {
+  const toNumber = (value: string | number | null) => {
+    if (value === null) return null;
+    if (typeof value === 'number') return value;
+    if (!value.trim()) return null;
+    const num = Number(value.replace(',', '.'));
+    return Number.isFinite(num) ? num : null;
+  };
+  const start = toNumber(initial);
+  const end = toNumber(final);
+  if (start === null || end === null) return null;
+  const distance = end - start;
+  return (
+    <p className={distance > 0 ? 'text-sm' : 'text-sm text-destructive'} aria-live="polite">
+      KM realizado:{' '}
+      <strong>{distance > 0 ? `${distance.toLocaleString('pt-BR', {maximumFractionDigits: 2})} km` : 'inválido'}</strong>
+    </p>
+  );
+}
+
 function TripCompleteModal({trip, open, onClose, onCompleted}: TripCompleteModalProps) {
   const [loading, setLoading] = React.useState(false);
 
@@ -171,7 +241,7 @@ function TripCompleteModal({trip, open, onClose, onCompleted}: TripCompleteModal
         onClose();
       }}
       title="Concluir viagem"
-      description="Confirme a data, a hora e o hodômetro final da viagem."
+      description="Confirme a data, a hora e as leituras do odômetro. Sem elas a viagem não é concluída."
       size="md"
     >
       {open && trip ? (

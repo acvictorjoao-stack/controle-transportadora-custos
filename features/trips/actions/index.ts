@@ -5,6 +5,7 @@ export {
   updateTripStatusAction,
   startTripAction,
   completeTripAction,
+  correctTripOdometerAction,
   cancelTripAction,
   registerTripFileAction,
   deleteTripDocumentAction,

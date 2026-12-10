@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {mapTripRow} from '../../services/mappers';
 import {
   computeTripActualDistanceKm,
+  resolveTripDistanceSource,
   resolveTripOperationalDistanceKm,
   resolveTripPlannedDistanceKm,
 } from '../trip-distance';
@@ -59,41 +60,48 @@ describe('Audit #17 — resolveTripOperationalDistanceKm (DRE / rateio)', () => 
     ).toBe(100);
   });
 
-  it('missing odometer: existing fallback to planned km', () => {
+  it('missing odometer (migration 119): 0, never the planned km', () => {
     expect(
       resolveTripOperationalDistanceKm({
         initialOdometerKm: null,
         finalOdometerKm: 5000,
         plannedDistanceKm: 200,
       }),
-    ).toBe(200);
+    ).toBe(0);
   });
 
-  it('invalid / negative odometer: falls back to planned, never negative', () => {
+  it('invalid / negative odometer: 0, never planned, never negative', () => {
     expect(
       resolveTripOperationalDistanceKm({
         initialOdometerKm: 500,
         finalOdometerKm: 400,
         plannedDistanceKm: 120,
       }),
-    ).toBe(120);
+    ).toBe(0);
     expect(
       resolveTripOperationalDistanceKm({
         initialOdometerKm: 'abc',
         finalOdometerKm: 400,
         plannedDistanceKm: 80,
       }),
-    ).toBe(80);
+    ).toBe(0);
   });
 
-  it('zero real km: existing fallback to planned km', () => {
+  it('zero real km: 0, never the planned km', () => {
     expect(
       resolveTripOperationalDistanceKm({
         initialOdometerKm: 3000,
         finalOdometerKm: 3000,
         plannedDistanceKm: 50,
       }),
-    ).toBe(50);
+    ).toBe(0);
+  });
+
+  it('source tells real, planned-only and none apart', () => {
+    expect(resolveTripDistanceSource({initialOdometerKm: 1000, finalOdometerKm: 1100, plannedDistanceKm: 900})).toBe('odometer');
+    expect(resolveTripDistanceSource({initialOdometerKm: null, finalOdometerKm: null, plannedDistanceKm: 980})).toBe('planned');
+    expect(resolveTripDistanceSource({initialOdometerKm: 3000, finalOdometerKm: 3000, plannedDistanceKm: 50})).toBe('planned');
+    expect(resolveTripDistanceSource({initialOdometerKm: null, finalOdometerKm: null, plannedDistanceKm: null})).toBe('none');
   });
 
   it('no valid odometer and no valid planned: 0', () => {

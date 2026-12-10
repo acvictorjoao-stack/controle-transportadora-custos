@@ -126,10 +126,15 @@ export interface OperationalDreTripRow {
   driverId: string | null;
   contractedFreightValue: number | null;
   actualFreightValue: number | null;
-  /** KM operacional (`resolveTripOperationalDistanceKm`) — Audit #17. */
+  /**
+   * KM real (odômetro final − inicial; `resolveTripOperationalDistanceKm`).
+   * 0 quando a viagem não tem leitura válida — o KM planejado NÃO entra.
+   */
   distanceKm: number;
-  /** Origem do KM (odômetro, planejado ou nenhum) — Fase 2.2. Ausente em fixtures antigas. */
+  /** Situação do KM: real (odômetro), só planejado ou nenhum. Ausente em fixtures antigas. */
   distanceSource?: 'odometer' | 'planned' | 'none';
+  /** KM planejado da rota, só como referência (nunca entra em custo/KM nem rateio). */
+  plannedDistanceKm?: number | null;
 }
 
 /** Linha bruta de despesa financeira usada pelo calculator (sem I/O). */

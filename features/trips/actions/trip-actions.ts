@@ -17,6 +17,7 @@ import {zodFieldErrors} from '@/lib/validators/zod-field-errors';
 import {
   cancelTrip,
   completeTrip,
+  correctTripOdometer,
   createTrip,
   createTripDocument,
   createTripExpense,
@@ -43,6 +44,7 @@ import type {
 import {
   cancelTripSchema,
   completeTripSchema,
+  correctTripOdometerSchema,
   createTripExpenseSchema,
   createTripOccurrenceSchema,
   createTripSchema,
@@ -59,7 +61,8 @@ type TripPermission =
   | 'trips:read'
   | 'trips:create'
   | 'trips:update'
-  | 'trips:delete';
+  | 'trips:delete'
+  | 'trips:odometer_correct';
 
 function revalidateTripPaths(tripId?: string) {
   revalidatePath(ROUTES.viagens);
@@ -252,7 +255,7 @@ export async function completeTripAction(
   if (!parsed.success) {
     return {
       success: false,
-      error: 'Verifique a data/hora e o KM final da viagem.',
+      error: 'Verifique a data/hora e o KM inicial e final da viagem.',
       fieldErrors: zodFieldErrors(parsed.error.issues),
     };
   }
@@ -272,6 +275,41 @@ export async function completeTripAction(
     return {
       success: false,
       error: err instanceof Error ? err.message : 'Erro ao concluir viagem.',
+    };
+  }
+}
+
+/**
+ * Correção excepcional do odômetro de viagem concluída. Permissão própria
+ * (trips:odometer_correct), conferida aqui e de novo na RPC; a auditoria
+ * (usuário, data, valores anterior e novo, motivo) é gravada pelo banco.
+ */
+export async function correctTripOdometerAction(
+  tripId: string,
+  input: unknown,
+): Promise<ActionResult<Trip>> {
+  const resolved = await resolveTripAccess('trips:odometer_correct');
+  if (!resolved.success) return resolved;
+
+  const parsed = correctTripOdometerSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: 'Verifique o KM inicial, o KM final e o motivo da correção.',
+      fieldErrors: zodFieldErrors(parsed.error.issues),
+    };
+  }
+
+  try {
+    const supabase = await getServerSupabaseClient();
+    const trip = await correctTripOdometer(supabase, resolved.data.companyId, tripId, parsed.data);
+    revalidateTripPaths(trip.id);
+    revalidatePath(ROUTES.viagensPendenciasKm);
+    return {success: true, data: trip};
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : 'Erro ao corrigir o KM da viagem.',
     };
   }
 }

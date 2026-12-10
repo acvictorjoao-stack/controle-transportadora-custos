@@ -108,7 +108,7 @@ describe('Audit #17 — trip financial breakdown rateio uses operational km', ()
     expect(shared?.amount).toBeCloseTo(100, 8);
   });
 
-  it('missing odometer: keeps the existing planned-km fallback', async () => {
+  it('missing odometer (migration 119): no planned-km fallback, trip gets no mileage share', async () => {
     const tripRows = [
       {id: 'trip-1', vehicle_id: 'vehicle-1', initial_odometer_km: null, final_odometer_km: 5000, planned_distance_km: 100},
       {id: 'trip-2', vehicle_id: 'vehicle-1', initial_odometer_km: 2000, final_odometer_km: 2300, planned_distance_km: 900},
@@ -127,6 +127,7 @@ describe('Audit #17 — trip financial breakdown rateio uses operational km', ()
     const shared = data.categories
       .flatMap((category) => category.entries)
       .find((entry) => entry.id === 'shared');
-    expect(shared?.amount).toBeCloseTo(100, 8);
+    // Sem KM real a viagem não recebe rateio: o planejado (100) não é usado.
+    expect(shared?.amount ?? 0).toBeCloseTo(0, 8);
   });
 });

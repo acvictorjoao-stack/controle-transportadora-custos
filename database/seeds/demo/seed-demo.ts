@@ -30,6 +30,7 @@ import {
   buildDemoPayrollDefinitions,
   buildDemoTireDefinitions,
   buildDemoTripDefinitions,
+  buildDemoTripOdometers,
 } from './catalog';
 import {
   DEMO_COMPANY_EMAIL,
@@ -426,7 +427,10 @@ async function seedTrips(
 ): Promise<number> {
   let count = 0;
 
-  for (const trip of buildDemoTripDefinitions()) {
+  const tripDefinitions = buildDemoTripDefinitions();
+  const odometers = buildDemoTripOdometers(tripDefinitions);
+
+  for (const trip of tripDefinitions) {
     const departedAt = isoDaysAgo(trip.daysAgo);
     // Alinhado a completeTrip: completed_at é o instante de conclusão;
     // arrived_at usa o mesmo instante quando a viagem é concluída no seed.
@@ -443,8 +447,9 @@ async function seedTrips(
 
     if (!vehicleId || !driverId || !customerId || !routeId || !route) continue;
 
-    const initialOdometer = DEMO_VEHICLES.find((vehicle) => vehicle.key === trip.vehicleKey)?.initialOdometerKm ?? 0;
-    const finalOdometer = initialOdometer + trip.distanceKm;
+    // Encadeados por veículo (migration 119 recusa intervalos sobrepostos).
+    const odometer = odometers.get(trip.key);
+    if (!odometer) continue;
 
     const id = await upsertDemoRecord(supabase, 'trips', companyId, 'trip', trip.key, {
       branch_id: maps.branches.get(DEMO_VEHICLES.find((vehicle) => vehicle.key === trip.vehicleKey)?.branchKey ?? 'matriz') ?? null,
@@ -458,8 +463,8 @@ async function seedTrips(
       origin: route.origin,
       destination: route.destination,
       route: route.name,
-      initial_odometer_km: initialOdometer,
-      final_odometer_km: trip.status === 'completed' ? finalOdometer : null,
+      initial_odometer_km: odometer.initialOdometerKm,
+      final_odometer_km: trip.status === 'completed' ? odometer.finalOdometerKm : null,
       departed_at: departedAt,
       arrived_at: arrivedAt,
       completed_at: completedAt,

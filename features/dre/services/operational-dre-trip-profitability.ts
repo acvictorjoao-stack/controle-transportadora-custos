@@ -31,8 +31,11 @@ export interface TripProfitabilityRow {
   driverLabel: string | null;
   customerLabel: string | null;
   routeLabel: string | null;
+  /** KM real (odômetro). 0 quando não há leitura válida. */
   distanceKm: number;
   distanceSource: TripDistanceSource;
+  /** KM planejado da rota — só referência, fora de custo/KM e do rateio. */
+  plannedDistanceKm: number | null;
   revenue: number;
   directCost: number;
   /** Direto + parte rateada dos custos do veículo sem viagem. */
@@ -56,9 +59,10 @@ export interface TripProfitabilitySummary {
   directResult: number | null;
   allocatedResult: number | null;
   allocatedMarginPercent: number | null;
+  /** Soma do KM real (odômetro); viagens sem leitura não somam. */
   totalKm: number;
   profitPerKm: number | null;
-  /** Qualidade do KM: quantas viagens têm odômetro, só planejado ou nenhum KM. */
+  /** Qualidade do KM: quantas viagens têm KM real, só planejado (sem odômetro) ou nenhum KM. */
   kmQuality: Record<TripDistanceSource, number>;
 }
 
@@ -121,6 +125,7 @@ export function buildTripProfitabilityRows(input: TripProfitabilityInput): TripP
       routeLabel: detail.routeLabel ?? null,
       distanceKm,
       distanceSource: trip.distanceSource ?? (distanceKm > 0 ? 'odometer' : 'none'),
+      plannedDistanceKm: trip.plannedDistanceKm ?? null,
       revenue,
       directCost,
       allocatedCost,

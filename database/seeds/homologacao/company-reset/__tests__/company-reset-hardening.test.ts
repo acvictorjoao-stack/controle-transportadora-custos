@@ -315,6 +315,15 @@ describe('company-reset — migration SQL estrutural', () => {
       covered.add(table);
     }
 
+    // Auditoria das correções de odômetro (119): sai em cascata com a viagem
+    // (o reset apaga trips da empresa). O gatilho "somente inclusão" recusa
+    // DELETE direto, mas libera o que vem de cascata (pg_trigger_depth >= 2).
+    const odometer = readFileSync('supabase/migrations/119_trip_odometer_integrity.sql', 'utf8').replace(/\r\n/g, '\n');
+    expect(odometer).toMatch(/trip_id\s+uuid not null references public\.trips \(id\) on delete cascade/);
+    expect(odometer).toContain('if pg_trigger_depth() < 2 then');
+    expect(full.has('trips')).toBe(true);
+    covered.add('trip_odometer_corrections');
+
     const uncovered = companyIdTablesFromDatabaseTypes().filter((table) => !covered.has(table));
     expect(uncovered).toEqual([]);
 

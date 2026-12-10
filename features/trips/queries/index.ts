@@ -29,5 +29,11 @@ export {
   createTripStop,
   listTripLocations,
 } from './trips';
+export {
+  correctTripOdometer,
+  listTripOdometerCorrections,
+  listTripOdometerPendencies,
+  type TripOdometerCorrection,
+} from './trip-odometer';
 
 export {composeTripDetail as getTripDetail} from '../loaders';

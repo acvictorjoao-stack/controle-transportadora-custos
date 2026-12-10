@@ -521,9 +521,9 @@ async function assertTripOdometers(
   if (
     initialOdometerKm !== null &&
     finalOdometerKm !== null &&
-    finalOdometerKm < initialOdometerKm
+    finalOdometerKm <= initialOdometerKm
   ) {
-    throw new Error('O KM final deve ser maior ou igual ao KM inicial.');
+    throw new Error('O KM final deve ser maior que o KM inicial.');
   }
 
   const isSameVehicleEdit = Boolean(current && current.vehicleId === vehicleId);
@@ -600,16 +600,36 @@ async function assertTripOdometers(
   }
 }
 
+/**
+ * Regra da conclusão (migration 119, repetida aqui para mensagens claras; o
+ * banco é a trava final): veículo obrigatório, odômetro inicial e final
+ * obrigatórios, final > inicial, inicial ≥ odômetro de cadastro do veículo.
+ * Devolve o odômetro inicial efetivo (o da viagem ou o informado agora).
+ */
 async function assertCompletionOdometer(
   supabase: SupabaseClient,
   companyId: string,
   trip: Trip,
-  finalOdometerKm: number,
-): Promise<void> {
-  if (trip.initialOdometerKm !== null && finalOdometerKm < trip.initialOdometerKm) {
-    throw new Error('O KM final deve ser maior ou igual ao KM inicial.');
+  input: {initialOdometerKm: number | null; finalOdometerKm: number},
+): Promise<number> {
+  const {finalOdometerKm} = input;
+  if (!trip.vehicleId) {
+    throw new Error('Informe o veículo da viagem antes de concluí-la.');
   }
-  if (!trip.vehicleId) return;
+  if (
+    trip.initialOdometerKm !== null &&
+    input.initialOdometerKm !== null &&
+    input.initialOdometerKm !== trip.initialOdometerKm
+  ) {
+    throw new Error('O KM inicial já foi registrado nesta viagem e não pode ser alterado na conclusão.');
+  }
+  const initialOdometerKm = trip.initialOdometerKm ?? input.initialOdometerKm;
+  if (initialOdometerKm === null) {
+    throw new Error('Informe o KM inicial da viagem para concluí-la.');
+  }
+  if (finalOdometerKm <= initialOdometerKm) {
+    throw new Error('O KM final deve ser maior que o KM inicial.');
+  }
 
   const context = await getVehicleOdometerContext(
     supabase,
@@ -617,8 +637,13 @@ async function assertCompletionOdometer(
     trip.vehicleId,
     trip.id,
   );
+  if (initialOdometerKm < context.initialOdometerKm) {
+    throw new Error(
+      `O KM inicial não pode ser inferior ao odômetro de cadastro do veículo (${formatOdometer(context.initialOdometerKm)} km).`,
+    );
+  }
   const reference = Math.max(
-    trip.initialOdometerKm ?? 0,
+    initialOdometerKm,
     context.currentOdometerKm,
     ...context.trips.map(knownOdometer).filter((value): value is number => value !== null),
   );
@@ -626,6 +651,34 @@ async function assertCompletionOdometer(
     throw new Error(
       `O KM final não pode ser inferior ao último hodômetro registrado para este veículo (${formatOdometer(reference)} km).`,
     );
+  }
+  return initialOdometerKm;
+}
+
+export const COMPLETED_TRIP_ODOMETER_LOCKED =
+  'A quilometragem de uma viagem concluída só pode ser alterada pela ação "Corrigir KM", com permissão específica.';
+
+function sameOdometer(a: number | null, b: number | null): boolean {
+  return a === null || b === null ? a === b : Math.abs(a - b) < 0.005;
+}
+
+/**
+ * Viagem concluída: odômetro e veículo ficam travados na edição comum
+ * (migration 119 trava o mesmo no banco). Correção só pela RPC auditada.
+ */
+export function assertCompletedTripOdometerUnchanged(
+  current: Pick<Trip, 'tripStatus' | 'vehicleId' | 'initialOdometerKm' | 'finalOdometerKm'>,
+  input: {vehicleId: string | null; initialOdometerKm: number | null; finalOdometerKm: number | null},
+): void {
+  if (current.tripStatus !== 'completed') return;
+  if (input.vehicleId !== current.vehicleId) {
+    throw new Error('Não é permitido trocar o veículo de uma viagem concluída.');
+  }
+  if (
+    !sameOdometer(input.initialOdometerKm, current.initialOdometerKm) ||
+    !sameOdometer(input.finalOdometerKm, current.finalOdometerKm)
+  ) {
+    throw new Error(COMPLETED_TRIP_ODOMETER_LOCKED);
   }
 }
 
@@ -740,7 +793,10 @@ export async function updateTrip(
   profileId: string,
 ): Promise<Trip> {
   const current = await getTripForLifecycle(supabase, companyId, tripId);
-  await assertTripOdometers(supabase, companyId, input, current);
+  assertCompletedTripOdometerUnchanged(current, input);
+  if (current.tripStatus !== 'completed') {
+    await assertTripOdometers(supabase, companyId, input, current);
+  }
 
   const nextStatus = current.tripStatus;
   if ((TRIP_BUSY_STATUSES as readonly string[]).includes(nextStatus)) {
@@ -812,6 +868,10 @@ export async function updateTripStatus(
 ): Promise<Trip> {
   if (tripStatus === 'completed') {
     throw new Error('Use a ação Concluir para informar e validar o KM final.');
+  }
+  const current = await getTripForLifecycle(supabase, companyId, tripId);
+  if (current.tripStatus === 'completed') {
+    throw new Error('Uma viagem concluída não pode voltar para outro status.');
   }
 
   const {data, error} = await supabase
@@ -890,7 +950,7 @@ export async function completeTrip(
   if (!canCompleteTrip(current.tripStatus)) {
     throw new Error('Só é possível concluir viagens em andamento.');
   }
-  await assertCompletionOdometer(supabase, companyId, current, input.finalOdometerKm);
+  const initialOdometerKm = await assertCompletionOdometer(supabase, companyId, current, input);
 
   const {data, error} = await supabase
     .from('trips')
@@ -898,6 +958,7 @@ export async function completeTrip(
       trip_status: 'completed',
       completed_at: input.completedAt,
       arrived_at: current.arrivedAt ?? input.completedAt,
+      initial_odometer_km: initialOdometerKm,
       final_odometer_km: input.finalOdometerKm,
       updated_by: profileId,
     })

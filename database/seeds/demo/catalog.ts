@@ -350,6 +350,32 @@ export function buildDemoTripDefinitions(
   return trips;
 }
 
+/**
+ * Odômetros das viagens DEMO encadeados por veículo (migration 119: viagem
+ * concluída exige inicial e final, final > inicial, sem sobreposição com outra
+ * viagem concluída do mesmo veículo). Ordem cronológica: a mais antiga
+ * (maior daysAgo) primeiro; cada viagem concluída começa onde a anterior
+ * terminou. Viagens abertas recebem só o inicial (posição atual do veículo).
+ */
+export function buildDemoTripOdometers(
+  trips: ReturnType<typeof buildDemoTripDefinitions> = buildDemoTripDefinitions(),
+): Map<string, {initialOdometerKm: number; finalOdometerKm: number | null}> {
+  const cursor = new Map(DEMO_VEHICLES.map((vehicle) => [vehicle.key, vehicle.initialOdometerKm]));
+  const ordered = [...trips].sort((a, b) => b.daysAgo - a.daysAgo || a.key.localeCompare(b.key));
+  const result = new Map<string, {initialOdometerKm: number; finalOdometerKm: number | null}>();
+  for (const trip of ordered) {
+    const initialOdometerKm = cursor.get(trip.vehicleKey) ?? 0;
+    if (trip.status === 'completed') {
+      const finalOdometerKm = initialOdometerKm + trip.distanceKm;
+      cursor.set(trip.vehicleKey, finalOdometerKm);
+      result.set(trip.key, {initialOdometerKm, finalOdometerKm});
+    } else {
+      result.set(trip.key, {initialOdometerKm, finalOdometerKm: null});
+    }
+  }
+  return result;
+}
+
 /** Invariantes de unicidade busy usados por testes do seed. */
 export function assertDemoTripBusyUniqueness(
   trips: ReturnType<typeof buildDemoTripDefinitions> = buildDemoTripDefinitions(),

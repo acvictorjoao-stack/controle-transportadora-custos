@@ -38,6 +38,7 @@ export const ROUTES = {
   rotas: '/rotas',
   rotaDetail: (id: string) => `/rotas/${id}`,
   viagens: '/viagens',
+  viagensPendenciasKm: '/viagens/pendencias-km',
   viagemDetail: (id: string) => `/viagens/${id}`,
   abastecimentos: '/abastecimentos',
   abastecimentoDetail: (id: string) => `/abastecimentos/${id}`,

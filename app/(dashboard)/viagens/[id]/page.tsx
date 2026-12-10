@@ -10,7 +10,12 @@ import type {BranchSelectOption} from '@/features/organization/branches/types';
 import {listRoutesForSelect} from '@/features/routes/queries';
 import type {RouteSelectOption} from '@/features/routes/types';
 import {TripDetailView} from '@/features/trips/components';
-import {getTripDetail, listTripResourceAvailability} from '@/features/trips/queries';
+import {
+  getTripDetail,
+  listTripOdometerCorrections,
+  listTripResourceAvailability,
+  type TripOdometerCorrection,
+} from '@/features/trips/queries';
 import type {TripDetailData, TripResourceAvailability} from '@/features/trips/types';
 import {listVehiclesForSelect} from '@/features/vehicles/queries';
 import type {VehicleSelectOption} from '@/features/vehicles/types';
@@ -51,13 +56,25 @@ export default async function ViagemDetailPage({params}: ViagemDetailPageProps) 
   // Dados auxiliares (para os selects do formulário) são carregados fora do
   // fluxo que decide o 404: uma falha aqui não deve impedir a visualização da
   // viagem já carregada.
-  const [branches, drivers, vehicles, customers, routes, resourceAvailability]: [
+  const isCompleted = data.trip.tripStatus === 'completed';
+  const [
+    branches,
+    drivers,
+    vehicles,
+    customers,
+    routes,
+    resourceAvailability,
+    canCorrectOdometer,
+    odometerCorrections,
+  ]: [
     BranchSelectOption[],
     DriverSelectOption[],
     VehicleSelectOption[],
     Customer[],
     RouteSelectOption[],
     TripResourceAvailability,
+    boolean,
+    TripOdometerCorrection[],
   ] = await Promise.all([
     listBranchesForSelect(supabase, companyId),
     listDriversForSelect(supabase, companyId),
@@ -65,6 +82,12 @@ export default async function ViagemDetailPage({params}: ViagemDetailPageProps) 
     listCustomersForSelect(supabase, companyId),
     listRoutesForSelect(supabase, companyId, 200),
     listTripResourceAvailability(supabase, companyId),
+    isCompleted
+      ? assertCompanyPermission(supabase, companyId, 'trips:odometer_correct')
+      : Promise.resolve(false),
+    isCompleted
+      ? listTripOdometerCorrections(supabase, companyId, id)
+      : Promise.resolve([] as TripOdometerCorrection[]),
   ]);
 
   return (
@@ -77,6 +100,8 @@ export default async function ViagemDetailPage({params}: ViagemDetailPageProps) 
       customers={customers}
       routes={routes}
       resourceAvailability={resourceAvailability}
+      odometerCorrections={odometerCorrections}
+      canCorrectOdometer={canCorrectOdometer}
     />
   );
 }
