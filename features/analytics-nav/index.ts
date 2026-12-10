@@ -14,7 +14,6 @@ export {ANALYTICS_MODULE_PATHS} from './types';
 
 export {AnalyticsExportToolbar} from './components/analytics-export-toolbar';
 export {AnalyticsRelatedInsights} from './components/analytics-related-insights';
-export {AnalyticsRelatedPanel} from './components/analytics-related-panel';
 export {AnalyticsShell} from './components/analytics-shell';
 
 export {buildContextualAnalyticsBreadcrumbs} from './utils/contextual-breadcrumb';

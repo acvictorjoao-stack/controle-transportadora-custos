@@ -5,8 +5,8 @@ import {cn} from '@/lib/utils';
 /**
  * Grade responsiva para conjuntos de StatCard: quantas colunas couberem, cada
  * card com pelo menos 13.5rem (o suficiente para "-R$ 1.234.567,89" a 20px,
- * sem quebra). As colunas acompanham o espaço real do conteúdo — sidebar
- * e painel "Relacionados" incluídos —, e não a largura da janela.
+ * sem quebra). As colunas acompanham o espaço real do conteúdo — com a sidebar
+ * incluída —, e não a largura da janela.
  */
 const STAT_CARD_GRID_CLASS =
   'grid grid-cols-[repeat(auto-fill,minmax(min(100%,13.5rem),1fr))] gap-3';

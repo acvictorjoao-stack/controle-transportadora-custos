@@ -152,7 +152,6 @@ function OperationalIntelligenceDashboard({
   return (
     <AnalyticsShell
       filters={filters}
-      currentModule="inteligencia"
       basePath={ROUTES.dashboardInteligencia}
       filenameBase="inteligencia-operacional"
       exportPayload={exportPayload}
