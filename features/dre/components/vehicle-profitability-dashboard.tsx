@@ -264,7 +264,6 @@ function VehicleProfitabilityDashboard({
   return (
     <AnalyticsShell
       filters={initialFilters}
-      currentModule="rentabilidade-veiculos"
       basePath={ROUTES.dashboardRentabilidadeVeiculos}
       filenameBase="rentabilidade-veiculos"
       exportPayload={exportPayload}

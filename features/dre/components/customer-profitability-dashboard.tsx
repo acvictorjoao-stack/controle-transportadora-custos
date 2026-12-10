@@ -298,7 +298,6 @@ function CustomerProfitabilityDashboard({
   return (
     <AnalyticsShell
       filters={initialFilters}
-      currentModule="rentabilidade-clientes"
       basePath={ROUTES.dashboardRentabilidadeClientes}
       filenameBase="rentabilidade-clientes"
       exportPayload={exportPayload}
@@ -482,7 +481,7 @@ function CustomerProfitabilityDashboard({
         />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <DimensionBarChart
           title="Lucro por Cliente"
           description="Resultado operacional dos principais clientes"
