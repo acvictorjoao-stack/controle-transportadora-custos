@@ -49,8 +49,10 @@ function ProfitabilityDataNotes({dre, groups, filters, dimension}: Profitability
         <Alert variant="warning">
           <Info />
           <AlertDescription>
-            KM das viagens: {quality.odometer} pelo odômetro, {quality.planned} pelo planejado e {quality.none} sem KM.
-            Custo/KM e o rateio dos custos do veículo ficam menos confiáveis; viagens sem KM não recebem rateio.
+            KM das viagens: {quality.odometer} com KM real (odômetro) e {quality.planned + quality.none} sem odômetro
+            {quality.planned > 0 ? ` (${quality.planned} só com KM planejado)` : ''}. Viagens sem odômetro ficam fora do
+            custo/KM e não recebem rateio por KM: o KM planejado não é tratado como realizado. Corrija o odômetro em
+            Viagens › Pendências de KM.
           </AlertDescription>
         </Alert>
       ) : null}

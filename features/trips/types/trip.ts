@@ -543,4 +543,5 @@ export const TRIP_HISTORY_ACTION_LABELS: Record<string, string> = {
   started: 'Viagem iniciada',
   completed: 'Viagem concluída',
   cancelled: 'Viagem cancelada',
+  odometer_correction: 'Correção de KM (odômetro)',
 };

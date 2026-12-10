@@ -129,8 +129,12 @@ values
   ('ea000000-0000-4000-8000-000000000001', 'ed000000-0000-4000-8000-000000000001', 'advance', 500, date '2026-11-02');
 select pg_temp.act_as_owner();
 
+-- Migration 119: a conclusão exige veículo e odômetro inicial/final válidos.
+insert into public.vehicles (id, company_id, plate, vehicle_type)
+values ('ee000000-0000-4000-8000-000000000001', 'ea000000-0000-4000-8000-000000000001', 'E1V0001', 'truck');
 update public.trips
-set trip_status = 'completed', completed_at = now()
+set trip_status = 'completed', completed_at = now(),
+    vehicle_id = 'ee000000-0000-4000-8000-000000000001', initial_odometer_km = 1000, final_odometer_km = 1500
 where id = 'ed000000-0000-4000-8000-000000000001';
 
 -- Custos vinculados: abastecimento 2.000, um cancelado e um adiantamento.

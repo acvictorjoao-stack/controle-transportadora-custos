@@ -227,6 +227,10 @@ function TripFormContent({
       trip.tripStatus !== 'completed' &&
       trip.tripStatus !== 'cancelled');
 
+  // Migration 119: em viagem concluída, odômetro e veículo só mudam pela
+  // correção de KM auditada (o servidor e o banco recusam a edição comum).
+  const odometerLocked = isEdit && trip?.tripStatus === 'completed';
+
   const selectedVehicle =
     vehicles.find((vehicle) => vehicle.id === formData.vehicleId) ?? null;
   const selectedDriver =
@@ -359,10 +363,10 @@ function TripFormContent({
     if (
       formData.initialOdometerKm !== null &&
       formData.finalOdometerKm !== null &&
-      formData.finalOdometerKm < formData.initialOdometerKm
+      formData.finalOdometerKm <= formData.initialOdometerKm
     ) {
       setFieldErrors({
-        finalOdometerKm: 'O KM final deve ser maior ou igual ao KM inicial.',
+        finalOdometerKm: 'O KM final deve ser maior que o KM inicial.',
       });
       return;
     }
@@ -565,12 +569,18 @@ function TripFormContent({
 
         <FormSection title="Recursos" />
 
-        <FormField label="Veículo" htmlFor="trip-vehicle" error={fieldErrors.vehicleId}>
+        <FormField
+          label="Veículo"
+          htmlFor="trip-vehicle"
+          error={fieldErrors.vehicleId}
+          hint={odometerLocked ? 'Viagem concluída: o veículo não pode ser trocado.' : undefined}
+        >
           <select
             id="trip-vehicle"
             value={formData.vehicleId ?? ''}
             onChange={(e) => updateField('vehicleId', e.target.value || null)}
             className={TRIP_NATIVE_SELECT_CLASS}
+            disabled={odometerLocked}
           >
             <option value="">Selecione</option>
             {vehicles.map((vehicle) => {
@@ -821,9 +831,11 @@ function TripFormContent({
           htmlFor="trip-km-initial"
           error={fieldErrors.initialOdometerKm}
           hint={
-            selectedVehicle
-              ? `Hodômetro atual do veículo: ${selectedVehicle.currentOdometerKm.toLocaleString('pt-BR')} km`
-              : undefined
+            odometerLocked
+              ? 'Viagem concluída: KM travado. Use "Corrigir KM" no detalhe da viagem (permissão específica).'
+              : selectedVehicle
+                ? `Hodômetro atual do veículo: ${selectedVehicle.currentOdometerKm.toLocaleString('pt-BR')} km`
+                : undefined
           }
         >
           <Input
@@ -831,6 +843,7 @@ function TripFormContent({
             type="number"
             min="0"
             step="0.01"
+            disabled={odometerLocked}
             value={formData.initialOdometerKm ?? ''}
             onChange={(e) =>
               updateField(
@@ -850,6 +863,7 @@ function TripFormContent({
             type="number"
             min={formData.initialOdometerKm ?? 0}
             step="0.01"
+            disabled={odometerLocked}
             value={formData.finalOdometerKm ?? ''}
             onChange={(e) =>
               updateField(

@@ -4,8 +4,11 @@
  * - KM real/percorrido: `final_odometer_km − initial_odometer_km` quando ambos
  *   são válidos e a diferença não é negativa (contrato `trips_odometer_range`).
  * - KM planejado: `planned_distance_km` — planejamento, metas e previsão.
- * - KM operacional (DRE, rateio por KM, custo/KM): KM real > 0; senão o
- *   fallback histórico do projeto, KM planejado; senão 0.
+ * - KM operacional (DRE, rateio por KM, custo/KM): SOMENTE o KM real > 0;
+ *   senão 0. KM planejado nunca é tratado como quilometragem realizada
+ *   (migration 119: a conclusão exige odômetro inicial e final no banco).
+ *   Viagem sem KM real fica fora do custo/KM e não recebe rateio por KM; a
+ *   origem (`resolveTripDistanceSource`) diz se havia ao menos o planejado.
  */
 
 type KmInput = number | string | null | undefined;
@@ -48,7 +51,8 @@ export interface TripOperationalDistanceInput {
 }
 
 /**
- * KM usado pela DRE operacional e pelo rateio por KM. Sempre finito e ≥ 0.
+ * KM usado pela DRE operacional e pelo rateio por KM: o KM real (odômetro)
+ * quando > 0; senão 0. Sempre finito e ≥ 0. O KM planejado não entra.
  */
 export function resolveTripOperationalDistanceKm(
   input: TripOperationalDistanceInput,
@@ -57,16 +61,17 @@ export function resolveTripOperationalDistanceKm(
     input.initialOdometerKm,
     input.finalOdometerKm,
   );
-  if (actual !== null && actual > 0) return actual;
-
-  const planned = resolveTripPlannedDistanceKm(input.plannedDistanceKm);
-  return planned !== null && planned > 0 ? planned : 0;
+  return actual !== null && actual > 0 ? actual : 0;
 }
 
-/** De onde veio o KM operacional (Fase 2.2: qualidade dos dados da rentabilidade). */
+/**
+ * Situação do KM da viagem (qualidade dos dados da rentabilidade):
+ * - `odometer`: KM real pelo odômetro — o único usado em custo/KM e rateio;
+ * - `planned`: sem KM real; só existe o KM planejado da rota (exibido como
+ *   referência, fora dos cálculos);
+ * - `none`: sem KM real e sem planejado.
+ */
 export type TripDistanceSource = 'odometer' | 'planned' | 'none';
-
-/** Mesma precedência de `resolveTripOperationalDistanceKm`: odômetro > planejado > nenhum. */
 export function resolveTripDistanceSource(
   input: TripOperationalDistanceInput,
 ): TripDistanceSource {

@@ -48,6 +48,8 @@ import {TripExpensesTab} from './trip-expenses-tab';
 import {TripFileUpload} from './trip-file-upload';
 import {TripFormModal} from './trip-form-modal';
 import {TripLifecycleCard} from './trip-lifecycle-card';
+import {TripOdometerCard} from './trip-odometer-card';
+import type {TripOdometerCorrection} from '../queries/trip-odometer';
 import {TripReceivableCard} from './trip-receivable-card';
 import {TripResultCards} from './trip-result-cards';
 import {TabsNav} from '@/components/ui/tabs-nav';
@@ -61,6 +63,10 @@ export interface TripDetailViewProps {
   customers: Customer[];
   routes: RouteSelectOption[];
   resourceAvailability: TripResourceAvailability;
+  /** Auditoria das correções de odômetro (migration 119). */
+  odometerCorrections?: TripOdometerCorrection[];
+  /** Permissão trips:odometer_correct. */
+  canCorrectOdometer?: boolean;
 }
 
 const TABS = [
@@ -88,6 +94,8 @@ function TripDetailView({
   customers,
   routes,
   resourceAvailability,
+  odometerCorrections = [],
+  canCorrectOdometer = false,
 }: TripDetailViewProps) {
   const router = useRouter();
   const confirm = useConfirm();
@@ -125,7 +133,7 @@ function TripDetailView({
     ['Data da viagem', formatDateTimeBr(trip.plannedDepartureAt)],
     ['KM inicial', trip.initialOdometerKm?.toLocaleString('pt-BR') ?? '—'],
     ['KM final', trip.finalOdometerKm?.toLocaleString('pt-BR') ?? '—'],
-    ['Distância realizada', trip.distanceKm !== null ? `${trip.distanceKm.toLocaleString('pt-BR')} km` : '—'],
+    ['Distância realizada (odômetro)', trip.distanceKm !== null && trip.distanceKm > 0 ? `${trip.distanceKm.toLocaleString('pt-BR')} km` : '—'],
     ['Saída real', formatDateTimeBr(trip.departedAt)],
     ['Chegada real', formatDateTimeBr(trip.arrivedAt)],
     ['Peso', trip.weightKg !== null ? `${trip.weightKg.toLocaleString('pt-BR')} kg` : '—'],
@@ -161,8 +169,14 @@ function TripDetailView({
         </div>
       }
     >
-      <div className="mb-6">
+      <div className="mb-6 space-y-4">
         <TripLifecycleCard trip={trip} onChanged={handleRefresh} />
+        <TripOdometerCard
+          trip={trip}
+          corrections={odometerCorrections}
+          canCorrect={canCorrectOdometer}
+          onChanged={handleRefresh}
+        />
       </div>
 
       <TabsNav items={TABS} value={activeTab} onChange={setActiveTab} className="mb-4" />
@@ -199,7 +213,7 @@ function TripDetailView({
                 <CardTitle className="text-sm font-medium">Distância</CardTitle>
               </CardHeader>
               <CardContent className="text-lg font-semibold">
-                {trip.distanceKm !== null
+                {trip.distanceKm !== null && trip.distanceKm > 0
                   ? `${trip.distanceKm.toLocaleString('pt-BR')} km`
                   : '—'}
               </CardContent>

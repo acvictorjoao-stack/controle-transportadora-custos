@@ -204,12 +204,12 @@ function validateOdometerRange(
   if (
     data.initialOdometerKm !== null &&
     data.finalOdometerKm !== null &&
-    data.finalOdometerKm < data.initialOdometerKm
+    data.finalOdometerKm <= data.initialOdometerKm
   ) {
     ctx.addIssue({
       code: 'custom',
       path: ['finalOdometerKm'],
-      message: 'O KM final deve ser maior ou igual ao KM inicial.',
+      message: 'O KM final deve ser maior que o KM inicial.',
     });
   }
 }
@@ -241,36 +241,72 @@ export const cancelTripSchema = z.object({
     .min(1, 'Informe a observação do cancelamento.'),
 });
 
-export const completeTripSchema = z.object({
-  completedAt: z
-    .string()
-    .trim()
-    .min(1, 'Informe a data e hora da conclusão.')
-    .refine((value) => !Number.isNaN(new Date(value).getTime()), {
-      message: 'Informe uma data e hora de conclusão válida.',
-    })
-    .transform((value) => new Date(value).toISOString()),
-  finalOdometerKm: z
+function requiredOdometer(missingMessage: string) {
+  return z
     .union([z.string(), z.number()])
+    .nullish()
     .transform((v, ctx) => {
-      if (typeof v === 'string' && !v.trim()) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Informe o KM final da viagem.',
-        });
+      if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) {
+        ctx.addIssue({code: 'custom', message: missingMessage});
         return z.NEVER;
       }
       const num = typeof v === 'number' ? v : Number(String(v).replace(',', '.'));
       if (!Number.isFinite(num) || num < 0) {
-        ctx.addIssue({
-          code: 'custom',
-          message: 'Informe o KM final da viagem.',
-        });
+        ctx.addIssue({code: 'custom', message: 'Informe uma quilometragem válida.'});
         return z.NEVER;
       }
       return num;
-    }),
-});
+    });
+}
+
+/**
+ * Conclusão (migration 119): odômetro final obrigatório e maior que o
+ * inicial. O inicial vem da viagem; se ela não tiver, é obrigatório aqui
+ * (a exigência final é do servidor, que conhece a viagem, e do banco).
+ */
+export const completeTripSchema = z
+  .object({
+    completedAt: z
+      .string()
+      .trim()
+      .min(1, 'Informe a data e hora da conclusão.')
+      .refine((value) => !Number.isNaN(new Date(value).getTime()), {
+        message: 'Informe uma data e hora de conclusão válida.',
+      })
+      .transform((value) => new Date(value).toISOString()),
+    initialOdometerKm: optionalOdometer,
+    finalOdometerKm: requiredOdometer('Informe o KM final da viagem.'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.initialOdometerKm !== null && data.finalOdometerKm <= data.initialOdometerKm) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['finalOdometerKm'],
+        message: 'O KM final deve ser maior que o KM inicial.',
+      });
+    }
+  });
+
+/** Correção excepcional do odômetro de viagem concluída (RPC correct_trip_odometer). */
+export const correctTripOdometerSchema = z
+  .object({
+    initialOdometerKm: requiredOdometer('Informe o KM inicial da viagem.'),
+    finalOdometerKm: requiredOdometer('Informe o KM final da viagem.'),
+    reason: z
+      .string()
+      .trim()
+      .min(10, 'Explique o motivo da correção (mínimo de 10 caracteres).')
+      .max(500, 'Use no máximo 500 caracteres.'),
+  })
+  .superRefine((data, ctx) => {
+    if (data.finalOdometerKm <= data.initialOdometerKm) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['finalOdometerKm'],
+        message: 'O KM final deve ser maior que o KM inicial.',
+      });
+    }
+  });
 
 export const uploadTripFileSchema = z.object({
   tripId: z.string().uuid(),
@@ -366,6 +402,7 @@ export type UpdateTripInput = z.infer<typeof updateTripSchema>;
 export type UpdateTripStatusInput = z.infer<typeof updateTripStatusSchema>;
 export type CancelTripInput = z.infer<typeof cancelTripSchema>;
 export type CompleteTripInput = z.infer<typeof completeTripSchema>;
+export type CorrectTripOdometerInput = z.infer<typeof correctTripOdometerSchema>;
 export type UploadTripFileInput = z.infer<typeof uploadTripFileSchema>;
 export type UpsertTripChecklistInput = z.infer<typeof upsertTripChecklistSchema>;
 export type CreateTripOccurrenceInput = z.infer<typeof createTripOccurrenceSchema>;

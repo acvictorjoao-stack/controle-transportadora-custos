@@ -81,7 +81,7 @@ describe('Audit #17 — DRE trip distance mapping', () => {
     expect(eqCalls).toContainEqual(['trip_status', 'completed']);
   });
 
-  it('maps real km when valid, existing planned fallback otherwise', async () => {
+  it('maps real km only (migration 119): planned km never counts as driven', async () => {
     const {client} = createTripsQueryStub([
       tripRaw({id: 'real', initial_odometer_km: 1000, final_odometer_km: 1100, planned_distance_km: 900}),
       tripRaw({id: 'no-initial', final_odometer_km: 5000, planned_distance_km: 200}),
@@ -94,11 +94,21 @@ describe('Audit #17 — DRE trip distance mapping', () => {
     const km = Object.fromEntries(trips.map((trip) => [trip.id, trip.distanceKm]));
     expect(km).toEqual({
       real: 100,
-      'no-initial': 200,
-      zero: 50,
+      'no-initial': 0,
+      zero: 0,
       nothing: 0,
       'bad-planned': 0,
     });
+    const source = Object.fromEntries(trips.map((trip) => [trip.id, trip.distanceSource]));
+    expect(source).toEqual({
+      real: 'odometer',
+      'no-initial': 'planned',
+      zero: 'planned',
+      nothing: 'none',
+      'bad-planned': 'none',
+    });
+    const planned = Object.fromEntries(trips.map((trip) => [trip.id, trip.plannedDistanceKm]));
+    expect(planned).toEqual({real: 900, 'no-initial': 200, zero: 50, nothing: null, 'bad-planned': null});
   });
 
   it('rateio base (trips for vehicles) uses the same definition', async () => {
@@ -108,7 +118,7 @@ describe('Audit #17 — DRE trip distance mapping', () => {
     ]);
 
     const trips = await fetchOperationalDreTripsForVehicles(client, 'company-1', ['vehicle-1']);
-    expect(trips.map((trip) => trip.distanceKm)).toEqual([100, 200]);
+    expect(trips.map((trip) => trip.distanceKm)).toEqual([100, 0]);
   });
 });
 

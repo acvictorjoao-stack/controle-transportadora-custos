@@ -3,9 +3,11 @@
  *
  * 1. Base por contrato, veículo e mês: o custo financeiro (decisão 3) — ou,
  *    só como indicador de referência, a parcela inteira ("custo de caixa").
- * 2. Km válido do veículo no mês: km operacional (mesma regra do DRE: odômetro,
- *    senão planejado) das viagens concluídas, não excluídas, com completed_at
- *    no mês (fuso de negócio). É a competência da receita.
+ * 2. Km válido do veículo no mês: km REAL (odômetro final − inicial, mesma
+ *    regra do DRE) das viagens concluídas, não excluídas, com completed_at no
+ *    mês (fuso de negócio). É a competência da receita. Viagem sem odômetro não
+ *    recebe rateio, mesmo com km planejado: o planejado aparece só como
+ *    referência (`plannedKm`), fora da conta.
  * 3. Parte da viagem = base × km da viagem ÷ km do mês, com centavos pelo maior
  *    resto: a soma bate exatamente com a base.
  * 4. Sem km no mês (ou sem veículo vigente): "não rateado".
@@ -19,6 +21,7 @@
 import {
   resolveTripDistanceSource,
   resolveTripOperationalDistanceKm,
+  resolveTripPlannedDistanceKm,
   type TripDistanceSource,
 } from '@/features/trips/utils/trip-distance';
 
@@ -74,9 +77,15 @@ export interface UnallocatedAmount {
 export interface VehicleMonthMileage {
   vehicleId: string;
   month: string;
+  /** Km real usado no rateio (= odometerKm). */
   totalKm: number;
   odometerKm: number;
+  /**
+   * Km planejado das viagens concluídas no mês SEM odômetro: só transparência,
+   * fora do rateio e do custo/km.
+   */
   plannedKm: number;
+  /** Viagens com km real (as que recebem rateio). */
   tripCount: number;
 }
 
@@ -96,9 +105,13 @@ interface EligibleTrip {
   source: TripDistanceSource;
 }
 
-/** Viagens que contam: concluídas, não excluídas, com veículo, data e km > 0. */
+/**
+ * Viagens que contam: concluídas, não excluídas, com veículo, data e km real
+ * > 0. As sem km real mas com km planejado ficam à parte (`plannedOnlyKm`).
+ */
 function groupEligibleTrips(trips: readonly AllocationTrip[]) {
   const byVehicleMonth = new Map<string, EligibleTrip[]>();
+  const plannedOnlyKm = new Map<string, number>();
   for (const trip of trips) {
     if (trip.tripStatus !== 'completed' || trip.deletedAt || !trip.vehicleId) continue;
     const month = competenceMonthOfInstant(trip.completedAt);
@@ -109,14 +122,18 @@ function groupEligibleTrips(trips: readonly AllocationTrip[]) {
       plannedDistanceKm: trip.plannedDistanceKm,
     };
     const km = resolveTripOperationalDistanceKm(input);
-    if (km <= 0) continue;
     const key = `${trip.vehicleId}|${month}`;
+    if (km <= 0) {
+      const planned = resolveTripPlannedDistanceKm(trip.plannedDistanceKm);
+      if (planned !== null && planned > 0) plannedOnlyKm.set(key, (plannedOnlyKm.get(key) ?? 0) + planned);
+      continue;
+    }
     const list = byVehicleMonth.get(key) ?? [];
     list.push({tripId: trip.tripId, km, source: resolveTripDistanceSource(input)});
     byVehicleMonth.set(key, list);
   }
   for (const list of byVehicleMonth.values()) list.sort((a, b) => a.tripId.localeCompare(b.tripId));
-  return byVehicleMonth;
+  return {byVehicleMonth, plannedOnlyKm};
 }
 
 export function allocateFinancingCostByMonthlyMileage(input: {
@@ -124,7 +141,7 @@ export function allocateFinancingCostByMonthlyMileage(input: {
   costs: readonly AllocationCostEntry[];
   trips: readonly AllocationTrip[];
 }): MileageAllocationResult {
-  const tripsByVehicleMonth = groupEligibleTrips(input.trips);
+  const {byVehicleMonth: tripsByVehicleMonth, plannedOnlyKm} = groupEligibleTrips(input.trips);
   const allocations: TripAllocation[] = [];
   const unallocated: UnallocatedAmount[] = [];
 
@@ -160,15 +177,18 @@ export function allocateFinancingCostByMonthlyMileage(input: {
     });
   }
 
-  const mileage: VehicleMonthMileage[] = [...tripsByVehicleMonth.entries()]
-    .map(([key, trips]) => {
+  const mileageKeys = new Set([...tripsByVehicleMonth.keys(), ...plannedOnlyKm.keys()]);
+  const mileage: VehicleMonthMileage[] = [...mileageKeys]
+    .map((key) => {
       const [vehicleId, month] = key.split('|') as [string, string];
+      const trips = tripsByVehicleMonth.get(key) ?? [];
+      const realKm = trips.reduce((s, t) => s + t.km, 0);
       return {
         vehicleId,
         month,
-        totalKm: trips.reduce((s, t) => s + t.km, 0),
-        odometerKm: trips.filter((t) => t.source === 'odometer').reduce((s, t) => s + t.km, 0),
-        plannedKm: trips.filter((t) => t.source === 'planned').reduce((s, t) => s + t.km, 0),
+        totalKm: realKm,
+        odometerKm: realKm,
+        plannedKm: plannedOnlyKm.get(key) ?? 0,
         tripCount: trips.length,
       };
     })

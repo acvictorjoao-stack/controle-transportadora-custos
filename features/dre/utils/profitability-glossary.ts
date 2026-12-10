@@ -65,27 +65,28 @@ export const PROFITABILITY_GLOSSARY: Record<ProfitabilityTerm, ProfitabilityDefi
   },
   operationalKm: {
     term: 'operationalKm',
-    label: 'KM operacional',
-    description: 'Odômetro final menos inicial; sem leitura, o KM planejado; sem os dois, 0 (fica fora do rateio).',
+    label: 'KM real',
+    description:
+      'Odômetro final menos inicial. Viagem sem as duas leituras não tem KM real: fica fora do custo/KM e do rateio por KM, mesmo que a rota tenha KM planejado (o planejado aparece só como referência).',
     source: 'resolveTripOperationalDistanceKm (Audit #17)',
   },
   costPerKm: {
     term: 'costPerKm',
     label: 'Custo/KM',
     description:
-      'Custo operacional dividido pelo KM operacional. Não é o custo/KM de combustível do módulo de abastecimento.',
+      'Custo operacional dividido pelo KM real (odômetro). Não é o custo/KM de combustível do módulo de abastecimento.',
     source: 'guardedRatio(totalCost, totalKm) / buildIndicators',
   },
   revenuePerKm: {
     term: 'revenuePerKm',
     label: 'Receita/KM',
-    description: 'Receita dividida pelo KM operacional.',
+    description: 'Receita dividida pelo KM real (odômetro).',
     source: 'guardedRatio(totalRevenue, totalKm) / buildIndicators',
   },
   profitPerKm: {
     term: 'profitPerKm',
     label: 'Lucro/KM',
-    description: 'Resultado dividido pelo KM operacional.',
+    description: 'Resultado dividido pelo KM real (odômetro).',
     source: 'buildIndicators (profitPerKm)',
   },
   marginPercent: {

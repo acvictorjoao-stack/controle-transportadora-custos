@@ -1,6 +1,6 @@
 'use client';
 
-import {CheckCircle2, Eye, Pencil, Play, Plus, Trash2} from 'lucide-react';
+import {CheckCircle2, Eye, Gauge, Pencil, Play, Plus, Trash2} from 'lucide-react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import * as React from 'react';
@@ -15,7 +15,7 @@ import {SearchInput} from '@/components/forms/search-input';
 import {PageTemplate} from '@/components/layout/page-template';
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Badge} from '@/components/ui/badge';
-import {Button} from '@/components/ui/button';
+import {Button, buttonVariants} from '@/components/ui/button';
 import {useConfirm} from '@/contexts/feedback/confirm-context';
 import {useToast} from '@/contexts/feedback/toast-context';
 import {ROUTES} from '@/constants/routes/paths';
@@ -263,10 +263,19 @@ function TripsList({
       title="Viagens"
       description="Gerencie viagens operacionais da frota"
       actions={
-        <Button size="sm" onClick={openCreate}>
-          <Plus className="size-4" />
-          Nova viagem
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={ROUTES.viagensPendenciasKm}
+            className={buttonVariants({variant: 'outline', size: 'sm'})}
+          >
+            <Gauge className="size-4" />
+            Pendências de KM
+          </Link>
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="size-4" />
+            Nova viagem
+          </Button>
+        </div>
       }
       actionBar={{
         leading: (

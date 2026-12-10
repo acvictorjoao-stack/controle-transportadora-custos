@@ -83,9 +83,9 @@ export function VehicleCostView({report, years, error}: VehicleCostViewProps) {
     num('paidAmortizationCents', 'Amortização paga', (r) => formatCents(r.paidAmortizationCents)),
     num('installmentTotalCents', 'Parcelas do mês', (r) => formatCents(r.installmentTotalCents)),
     num('km', 'Km do mês', (r) => (
-      <span title={`Odômetro ${km(r.odometerKm)} · planejado ${km(r.plannedKm)} · ${r.tripCount} viagem(ns)`}>
+      <span title={`Km real (odômetro) ${km(r.odometerKm)} em ${r.tripCount} viagem(ns) · planejado sem odômetro ${km(r.plannedKm)}, fora do rateio`}>
         {km(r.km)}
-        {r.plannedKm > 0 && <span className="block text-xs text-warning">{km(r.plannedKm)} planejado</span>}
+        {r.plannedKm > 0 && <span className="block text-xs text-warning">+{km(r.plannedKm)} planejado sem odômetro (fora do rateio)</span>}
       </span>
     )),
     num('financialCostPerKmCents', 'Custo financeiro/km', (r) => perKm(r.financialCostPerKmCents)),
@@ -123,7 +123,6 @@ export function VehicleCostView({report, years, error}: VehicleCostViewProps) {
         t.kind === 'allocated' ? (
           <span>
             {km(t.tripKm ?? 0)} / {km(t.monthKm ?? 0)}
-            {t.distanceSource === 'planned' && <span className="block text-xs text-warning">km planejado</span>}
           </span>
         ) : (
           '—'
@@ -220,12 +219,15 @@ export function VehicleCostView({report, years, error}: VehicleCostViewProps) {
             </CardHeader>
             <CardContent className="space-y-3">
               <p className="text-sm text-muted-foreground">
-                Cada mês usa só o próprio km: viagens concluídas no mês (odômetro; sem odômetro, km planejado). A divisão entre
+                Cada mês usa só o próprio km real: viagens concluídas no mês com odômetro inicial e final. Viagem sem odômetro não recebe rateio, mesmo com km planejado. A divisão entre
                 veículos segue os percentuais vigentes no último dia do mês. &quot;Parcelas programadas/km&quot; é só referência
                 (parcela inteira, paga ou não), não é caixa e nunca entra no resultado. Sem depreciação.
               </p>
               {report.usesPlannedKm && (
-                <p className="text-xs text-warning">Há meses com km planejado (viagens sem odômetro): o rateio é menos preciso.</p>
+                <p className="text-xs text-warning">
+                  Há meses com viagens concluídas sem odômetro: elas ficam fora do rateio (o km planejado não é usado). Corrija o
+                  odômetro dessas viagens em Viagens › Pendências de KM.
+                </p>
               )}
               {report.noVehicleCents > 0 && (
                 <p className="text-xs text-muted-foreground">

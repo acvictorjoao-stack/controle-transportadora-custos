@@ -138,7 +138,26 @@ const TRIP_EXPENSE_CHECK_MESSAGES: Array<[string, string]> = [
   ],
 ];
 
+/**
+ * Travas do odômetro das viagens (migration 119): mensagens de produto, com o
+ * prefixo removido.
+ */
+const TRIP_ODOMETER_ERROR_PREFIX = 'Odômetro da viagem: ';
+const TRIP_ODOMETER_AUDIT_ERRORS = [
+  'O registro de correção de odômetro não pode ser alterado.',
+  'O registro de correção de odômetro não pode ser excluído.',
+] as const;
+
 export function mapDatabaseError(error: {code?: string; message: string}): string {
+  if (error.message?.startsWith(TRIP_ODOMETER_ERROR_PREFIX)) {
+    const text = error.message.slice(TRIP_ODOMETER_ERROR_PREFIX.length).trim();
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  if (TRIP_ODOMETER_AUDIT_ERRORS.some((text) => error.message?.startsWith(text))) {
+    return error.message;
+  }
+
   if (RECEIVABLE_BUSINESS_ERRORS.some((text) => error.message?.startsWith(text))) {
     return error.message;
   }
