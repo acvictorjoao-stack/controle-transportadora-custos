@@ -6,6 +6,8 @@ import {buildOperationalDreUrl} from '@/features/dre/utils/list-url';
 import {EMPTY_OPERATIONAL_DRE_FILTER_OPTIONS} from '@/features/dre/utils/empty-state';
 
 import {
+  PROFITABILITY_CHART_MAX_MONTHS,
+  buildMonthlyPeriodBuckets,
   currentMonthFilters,
   formatEntityFilterSummary,
   formatPeriodRangeLabel,
@@ -169,5 +171,82 @@ describe('rótulos do recorte', () => {
         },
       ),
     ).toBe('Filial: São Luís · Cliente: Mineração');
+  });
+});
+
+describe('meses dos gráficos de rentabilidade', () => {
+  const keys = (dateFrom: string | undefined, dateTo: string) =>
+    buildMonthlyPeriodBuckets({dateFrom, dateTo}, PROFITABILITY_CHART_MAX_MONTHS).map(
+      (bucket) => bucket.key,
+    );
+
+  it('ano inteiro mostra os 12 meses, inclusive setembro a novembro', () => {
+    const result = keys('2026-01-01', '2026-12-31');
+    expect(result).toHaveLength(12);
+    expect(result[0]).toBe('2026-01');
+    expect(result).toEqual(expect.arrayContaining(['2026-09', '2026-10', '2026-11']));
+    expect(result.at(-1)).toBe('2026-12');
+  });
+
+  it('período maior que 12 meses fica com os últimos', () => {
+    const result = keys('2025-03-15', '2026-11-20');
+    expect(result).toHaveLength(12);
+    expect(result[0]).toBe('2025-12');
+    expect(result.at(-1)).toBe('2026-11');
+  });
+
+  it('respeita os dias de início e fim dentro dos meses', () => {
+    const buckets = buildMonthlyPeriodBuckets(
+      {dateFrom: '2026-09-10', dateTo: '2026-11-20'},
+      PROFITABILITY_CHART_MAX_MONTHS,
+    );
+    expect(buckets.map((b) => [b.filters.dateFrom, b.filters.dateTo])).toEqual([
+      ['2026-09-10', '2026-09-30'],
+      ['2026-10-01', '2026-10-31'],
+      ['2026-11-01', '2026-11-20'],
+    ]);
+  });
+
+  it('sem data inicial, traz os 12 meses que terminam na data final', () => {
+    const result = keys(undefined, '2026-12-31');
+    expect(result).toHaveLength(12);
+    expect(result[0]).toBe('2026-01');
+  });
+
+  describe('data final no futuro (hoje = 29/12/2026)', () => {
+    const range = (dateFrom: string, dateTo: string) => {
+      const result = buildMonthlyPeriodBuckets(
+        {dateFrom, dateTo},
+        PROFITABILITY_CHART_MAX_MONTHS,
+        new Date(2026, 11, 29),
+      );
+      return [result.length, result[0]?.key, result.at(-1)?.key];
+    };
+
+    it('não esconde os meses já realizados do início do período', () => {
+      expect(range('2026-07-01', '2027-12-31')).toEqual([12, '2026-07', '2027-06']);
+    });
+
+    it('com mais de 12 meses realizados, termina no mês corrente', () => {
+      expect(range('2025-01-01', '2027-12-31')).toEqual([12, '2026-01', '2026-12']);
+    });
+
+    it('período de até 12 meses aparece inteiro, mesmo no futuro', () => {
+      expect(range('2026-10-01', '2027-03-31')).toEqual([6, '2026-10', '2027-03']);
+    });
+
+    it('período todo no futuro começa na data inicial', () => {
+      expect(range('2027-02-01', '2028-06-30')).toEqual([12, '2027-02', '2028-01']);
+    });
+
+    it('o último mês mostrado vai até o fim do mês, não até a data final', () => {
+      const result = buildMonthlyPeriodBuckets(
+        {dateFrom: '2025-01-10', dateTo: '2027-12-15'},
+        PROFITABILITY_CHART_MAX_MONTHS,
+        new Date(2026, 11, 29),
+      );
+      expect(result[0]?.filters.dateFrom).toBe('2026-01-01');
+      expect(result.at(-1)?.filters.dateTo).toBe('2026-12-31');
+    });
   });
 });

@@ -25,6 +25,14 @@ export interface RevenueCostProfitChartProps {
   className?: string;
 }
 
+// Barras e legenda leem daqui, para as cores não divergirem.
+const SERIES_COLORS = {
+  revenue: 'bg-primary',
+  costs: 'bg-muted-foreground/40',
+  profit: 'bg-success',
+  loss: 'bg-destructive/80',
+} as const;
+
 function RevenueCostProfitChart({
   points,
   title = 'Receita × Custos × Lucro',
@@ -40,6 +48,8 @@ function RevenueCostProfitChart({
     ]),
   );
 
+  const hasLoss = points.some((point) => point.profit != null && point.profit < 0);
+
   return (
     <Card className={cn(className)}>
       <CardHeader>
@@ -54,26 +64,26 @@ function RevenueCostProfitChart({
         ) : (
           <div className="space-y-4">
             <div
-              className="flex h-56 items-end gap-3 overflow-x-auto pb-2"
+              className="flex h-56 items-end gap-2 overflow-x-auto pb-2"
               role="img"
               aria-label={title}
             >
               {points.map((point) => (
                 <div
                   key={point.key}
-                  className="flex min-w-[4.5rem] flex-1 flex-col items-center gap-2"
+                  className="flex min-w-[3.25rem] flex-1 flex-col items-center gap-2"
                 >
                   <div className="flex h-44 w-full items-end justify-center gap-1">
                     <Bar
                       value={point.revenue}
                       max={maxValue}
-                      className="bg-primary"
+                      className={SERIES_COLORS.revenue}
                       label="Receita"
                     />
                     <Bar
                       value={point.costs}
                       max={maxValue}
-                      className="bg-muted-foreground/40"
+                      className={SERIES_COLORS.costs}
                       label="Custos"
                     />
                     <Bar
@@ -81,23 +91,24 @@ function RevenueCostProfitChart({
                       max={maxValue}
                       className={
                         point.profit != null && point.profit < 0
-                          ? 'bg-destructive/80'
-                          : 'bg-success'
+                          ? SERIES_COLORS.loss
+                          : SERIES_COLORS.profit
                       }
                       label="Lucro"
                       empty={point.profit == null}
                     />
                   </div>
-                  <span className="text-center text-[11px] text-muted-foreground">
+                  <span className="whitespace-nowrap text-center text-[11px] text-muted-foreground">
                     {point.label}
                   </span>
                 </div>
               ))}
             </div>
             <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-              <Legend swatch="bg-success" label="Receita" />
-              <Legend swatch="bg-warning" label="Custos" />
-              <Legend swatch="bg-primary" label="Lucro" />
+              <Legend swatch={SERIES_COLORS.revenue} label="Receita" />
+              <Legend swatch={SERIES_COLORS.costs} label="Custos" />
+              <Legend swatch={SERIES_COLORS.profit} label="Lucro" />
+              {hasLoss && <Legend swatch={SERIES_COLORS.loss} label="Prejuízo" />}
             </div>
             <div className="grid gap-2 text-xs text-muted-foreground sm:grid-cols-3">
               {points.map((point) => (

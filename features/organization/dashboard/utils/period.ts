@@ -143,12 +143,19 @@ export interface PeriodBucket {
   filters: OperationalDreFilters;
 }
 
+/** Quantidade máxima de meses nos gráficos de evolução da rentabilidade. */
+export const PROFITABILITY_CHART_MAX_MONTHS = 12;
+
 /**
- * Gera até `maxBuckets` meses cobrindo o intervalo (ou últimos N meses).
+ * Gera os meses do intervalo. Quando o intervalo tem mais que `maxBuckets`
+ * meses, ficam os últimos, sem avançar além do mês corrente enquanto houver
+ * meses anteriores do intervalo para mostrar (uma data final futura não pode
+ * esconder os meses com dados).
  */
 export function buildMonthlyPeriodBuckets(
   filters: OperationalDreFilters,
   maxBuckets = 6,
+  now: Date = startOfBusinessDay(),
 ): PeriodBucket[] {
   const fallback = currentMonthFilters();
   const dateTo = filters.dateTo ?? fallback.dateTo!;
@@ -160,11 +167,17 @@ export function buildMonthlyPeriodBuckets(
 
   const start = new Date(`${dateFrom}T12:00:00`);
   const end = new Date(`${dateTo}T12:00:00`);
-  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-  const last = new Date(end.getFullYear(), end.getMonth(), 1);
+  const lastOfRange = new Date(end.getFullYear(), end.getMonth(), 1);
+  const firstOfRange = new Date(start.getFullYear(), start.getMonth(), 1);
+  const currentMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const firstWindowEnd = new Date(start.getFullYear(), start.getMonth() + (maxBuckets - 1), 1);
+  const windowEnd = currentMonth > firstWindowEnd ? currentMonth : firstWindowEnd;
+  const last = lastOfRange < windowEnd ? lastOfRange : windowEnd;
+  const oldestShown = new Date(last.getFullYear(), last.getMonth() - (maxBuckets - 1), 1);
+  const cursor = firstOfRange > oldestShown ? firstOfRange : oldestShown;
   const buckets: PeriodBucket[] = [];
 
-  while (cursor <= last && buckets.length < maxBuckets) {
+  while (cursor <= last) {
     const monthStart = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
     const monthEnd = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
     const from = monthStart < start ? start : monthStart;
