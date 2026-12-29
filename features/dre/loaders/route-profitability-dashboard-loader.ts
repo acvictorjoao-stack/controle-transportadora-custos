@@ -22,6 +22,7 @@ import type {PeriodDelta} from '@/features/dre/utils/period-comparison';
 import {EMPTY_OPERATIONAL_DRE_FILTER_OPTIONS} from '@/features/dre/utils/empty-state';
 import {
   buildMonthlyPeriodBuckets,
+  PROFITABILITY_CHART_MAX_MONTHS,
   currentMonthFilters,
   previousPeriodFilters,
 } from '@/features/organization/dashboard/utils/period';
@@ -58,7 +59,7 @@ export async function getRouteProfitabilityDashboardData(
     dateTo: filters.dateTo ?? fallback.dateTo,
   };
   const previous = previousPeriodFilters(period);
-  const buckets = buildMonthlyPeriodBuckets(period, 6);
+  const buckets = buildMonthlyPeriodBuckets(period, PROFITABILITY_CHART_MAX_MONTHS);
 
   const [bundle, previousByRoute, filterOptionsResult, chartSeries] =
     await Promise.all([
