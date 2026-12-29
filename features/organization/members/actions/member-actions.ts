@@ -26,6 +26,8 @@ import {
   getLastSuperAdminBlockMessage,
   isBusinessRoleName,
   isSuperAdminRoleName,
+  PORTAL_IDENTITY_DENIED,
+  SHARED_IDENTITY_DENIED,
   SUPER_ADMIN_MANAGEMENT_DENIED,
 } from '../business-roles';
 import {
@@ -154,6 +156,48 @@ async function isPortalMasterProfile(profileId: string): Promise<boolean> {
   }
 
   return Boolean(data);
+}
+
+/** Vínculo inativo também conta: a pessoa segue pertencendo àquela empresa. */
+async function belongsToAnotherCompany(
+  profileId: string,
+  companyId: string,
+): Promise<boolean> {
+  const admin = createAdminClient();
+  const {data, error} = await admin
+    .from('company_members')
+    .select('company_id')
+    .eq('profile_id', profileId)
+    .is('deleted_at', null);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data ?? []).some((row) => row.company_id !== companyId);
+}
+
+/**
+ * Motivo para a empresa não alterar o login (profiles + auth.users) do perfil,
+ * ou null quando pode. Usa o service role porque a sessão da empresa não
+ * enxerga portal_users nem os vínculos de outras empresas.
+ */
+async function getIdentityBlockMessage(
+  access: MemberAccess,
+  profileId: string,
+): Promise<string | null> {
+  if (await isPortalMasterProfile(profileId)) {
+    return PORTAL_IDENTITY_DENIED;
+  }
+
+  if (
+    !access.isMasterActing &&
+    (await belongsToAnotherCompany(profileId, access.companyId))
+  ) {
+    return SHARED_IDENTITY_DENIED;
+  }
+
+  return null;
 }
 
 async function countActiveSuperAdmins(companyId: string): Promise<number> {
@@ -395,7 +439,19 @@ export async function updateCompanyMemberAction(
     });
     if (!lastSuperAdminGuard.success) return lastSuperAdminGuard;
 
-    if (parsed.data.email.toLowerCase() !== existing.email.toLowerCase()) {
+    const emailChanged =
+      parsed.data.email.toLowerCase() !== existing.email.toLowerCase();
+    const identityBlock = await getIdentityBlockMessage(access, existing.profileId);
+    if (
+      identityBlock &&
+      (emailChanged ||
+        parsed.data.fullName !== existing.fullName.trim() ||
+        (parsed.data.phone ?? '') !== (existing.phone ?? '').trim())
+    ) {
+      return {success: false, error: identityBlock};
+    }
+
+    if (emailChanged) {
       const duplicate = await findActiveMembershipByEmail(companyId, parsed.data.email);
       if (duplicate && duplicate.id !== existing.id) {
         return {
@@ -406,28 +462,31 @@ export async function updateCompanyMemberAction(
       }
     }
 
-    const admin = createAdminClient();
+    // Login de fora da empresa: só o vínculo (perfil e status) é gravado abaixo.
+    if (!identityBlock) {
+      const admin = createAdminClient();
 
-    const {error: profileError} = await admin
-      .from('profiles')
-      .update({
-        full_name: parsed.data.fullName.trim(),
-        email: parsed.data.email.trim(),
-        phone: parsed.data.phone,
-      })
-      .eq('id', existing.profileId);
+      const {error: profileError} = await admin
+        .from('profiles')
+        .update({
+          full_name: parsed.data.fullName.trim(),
+          email: parsed.data.email.trim(),
+          phone: parsed.data.phone,
+        })
+        .eq('id', existing.profileId);
 
-    if (profileError) {
-      throw new Error(profileError.message);
-    }
+      if (profileError) {
+        throw new Error(profileError.message);
+      }
 
-    if (parsed.data.email.trim().toLowerCase() !== existing.email.toLowerCase()) {
-      const {error: authError} = await admin.auth.admin.updateUserById(
-        existing.profileId,
-        {email: parsed.data.email.trim()},
-      );
-      if (authError) {
-        throw new Error(mapAuthCreateError(authError.message));
+      if (emailChanged) {
+        const {error: authError} = await admin.auth.admin.updateUserById(
+          existing.profileId,
+          {email: parsed.data.email.trim()},
+        );
+        if (authError) {
+          throw new Error(mapAuthCreateError(authError.message));
+        }
       }
     }
 
@@ -552,13 +611,10 @@ export async function resetCompanyMemberPasswordAction(
     const superAdminGuard = await assertCanManageSuperAdmin(access, [existing.roleName]);
     if (!superAdminGuard.success) return superAdminGuard;
 
-    // Never reset Portal Master credentials through the company members UI.
-    if (await isPortalMasterProfile(existing.profileId)) {
-      return {
-        success: false,
-        error:
-          'Não é permitido redefinir senha de usuário do Portal Master por este fluxo.',
-      };
+    // Never reset Portal Master or other companies' credentials through this UI.
+    const identityBlock = await getIdentityBlockMessage(access, existing.profileId);
+    if (identityBlock) {
+      return {success: false, error: identityBlock};
     }
 
     const temporaryPassword = generateTemporaryPassword();

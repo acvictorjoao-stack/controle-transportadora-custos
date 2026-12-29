@@ -27,6 +27,17 @@ export const LAST_SUPER_ADMIN_MESSAGE =
 export const SUPER_ADMIN_MANAGEMENT_DENIED =
   'Somente um Super Admin pode atribuir o perfil Super Admin ou alterar uma conta Super Admin.';
 
+/**
+ * O login (nome, e-mail, telefone e senha) é um só para todas as empresas da
+ * pessoa. Quem administra uma empresa não altera o login de operador do Portal
+ * Master nem de quem também pertence a outra empresa.
+ */
+export const PORTAL_IDENTITY_DENIED =
+  'Os dados de acesso de um usuário do Portal Master não podem ser alterados pela empresa.';
+
+export const SHARED_IDENTITY_DENIED =
+  'Este usuário também pertence a outra empresa. Os dados de acesso dele só podem ser alterados pelo Portal Master.';
+
 const BUSINESS_ROLE_ORDER = new Map<string, number>(
   BUSINESS_ROLE_NAMES.map((name, index) => [name, index]),
 );
