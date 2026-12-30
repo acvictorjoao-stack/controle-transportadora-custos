@@ -3,6 +3,10 @@
 import {revalidatePath} from 'next/cache';
 
 import {ROUTES} from '@/constants/routes/paths';
+import {
+  FINANCIAL_SYNC_WARNING,
+  getFinancialIntegrationClient,
+} from '@/features/financial/services/integration-client';
 import type {ActionResult} from '@/features/organization/shared/action-result';
 import {
   assertCompanyPermission,
@@ -82,14 +86,21 @@ export async function createTireAction(input: unknown): Promise<ActionResult<Tir
 
   try {
     const supabase = await getServerSupabaseClient();
+    let warning: string | undefined;
     const tire = await createTire(
       supabase,
       resolved.data.companyId,
       parsed.data,
       resolved.data.profileId,
+      {
+        client: getFinancialIntegrationClient(supabase),
+        onFailure: () => {
+          warning = FINANCIAL_SYNC_WARNING;
+        },
+      },
     );
     revalidateTirePaths(tire.id);
-    return {success: true, data: tire};
+    return {success: true, data: tire, ...(warning ? {warning} : {})};
   } catch (err) {
     return {
       success: false,
@@ -116,15 +127,22 @@ export async function updateTireAction(
 
   try {
     const supabase = await getServerSupabaseClient();
+    let warning: string | undefined;
     const tire = await updateTire(
       supabase,
       resolved.data.companyId,
       tireId,
       parsed.data,
       resolved.data.profileId,
+      {
+        client: getFinancialIntegrationClient(supabase),
+        onFailure: () => {
+          warning = FINANCIAL_SYNC_WARNING;
+        },
+      },
     );
     revalidateTirePaths(tireId);
-    return {success: true, data: tire};
+    return {success: true, data: tire, ...(warning ? {warning} : {})};
   } catch (err) {
     return {
       success: false,
@@ -144,6 +162,7 @@ export async function deleteTireAction(tireId: string): Promise<ActionResult<voi
       resolved.data.companyId,
       tireId,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateTirePaths(tireId);
     return {success: true, data: undefined};
@@ -238,14 +257,21 @@ export async function createTireRecapAction(
 
   try {
     const supabase = await getServerSupabaseClient();
+    let warning: string | undefined;
     const recap = await createTireRecap(
       supabase,
       resolved.data.companyId,
       parsed.data,
       resolved.data.profileId,
+      {
+        client: getFinancialIntegrationClient(supabase),
+        onFailure: () => {
+          warning = FINANCIAL_SYNC_WARNING;
+        },
+      },
     );
     revalidateTirePaths(parsed.data.tireId);
-    return {success: true, data: recap};
+    return {success: true, data: recap, ...(warning ? {warning} : {})};
   } catch (err) {
     return {
       success: false,

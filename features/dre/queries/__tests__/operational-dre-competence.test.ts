@@ -7,34 +7,42 @@ import {fetchOperationalDreExpenses} from '../operational-dre-data';
  */
 function createExpenseOrCaptureMock() {
   const orCalls: string[] = [];
+  const voidedTripOrCalls: string[] = [];
   const gteCalls: Array<[string, string]> = [];
   const lteCalls: Array<[string, string]> = [];
 
   function expenseBuilder() {
     const api: Record<string, unknown> = {};
     const self = () => api;
+    // A consulta das viagens canceladas é outra e filtra entry_date na base.
+    let fromVoidedTrips = false;
+    const dates: Array<[string, string, string]> = [];
     api.select = vi.fn(self);
     api.eq = vi.fn(self);
     api.is = vi.fn(self);
     api.not = vi.fn(self);
     api.gte = vi.fn((column: string, value: string) => {
-      gteCalls.push([column, value]);
+      dates.push(['gte', column, value]);
       return self();
     });
     api.lte = vi.fn((column: string, value: string) => {
-      lteCalls.push([column, value]);
+      dates.push(['lte', column, value]);
       return self();
     });
-    api.or = vi.fn((expr: string) => {
-      orCalls.push(expr);
+    api.or = vi.fn((expr: string, options?: {referencedTable?: string}) => {
+      fromVoidedTrips = Boolean(options?.referencedTable);
+      (fromVoidedTrips ? voidedTripOrCalls : orCalls).push(expr);
       return self();
     });
     api.order = vi.fn(self);
-    api.range = vi.fn(async () => ({
-      data: [],
-      error: null,
-      count: 0,
-    }));
+    api.range = vi.fn(async () => {
+      if (!fromVoidedTrips) {
+        for (const [op, column, value] of dates) {
+          (op === 'gte' ? gteCalls : lteCalls).push([column, value]);
+        }
+      }
+      return {data: [], error: null, count: 0};
+    });
     return api;
   }
 
@@ -55,7 +63,7 @@ function createExpenseOrCaptureMock() {
     }),
   };
 
-  return {supabase, orCalls, gteCalls, lteCalls};
+  return {supabase, orCalls, voidedTripOrCalls, gteCalls, lteCalls};
 }
 
 describe('fetchOperationalDreExpenses — Audit #7 competence OR', () => {

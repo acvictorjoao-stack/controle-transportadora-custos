@@ -3,6 +3,10 @@
 import {revalidatePath} from 'next/cache';
 
 import {ROUTES} from '@/constants/routes/paths';
+import {
+  FINANCIAL_SYNC_WARNING,
+  getFinancialIntegrationClient,
+} from '@/features/financial/services/integration-client';
 import type {ActionResult} from '@/features/organization/shared/action-result';
 import {
   assertCompanyPermission,
@@ -127,14 +131,21 @@ export async function createFuelRecordAction(
 
   try {
     const supabase = await getServerSupabaseClient();
+    let warning: string | undefined;
     const data = await createFuelRecord(
       supabase,
       resolved.data.companyId,
       parsed.data,
       resolved.data.profileId,
+      {
+        client: getFinancialIntegrationClient(supabase),
+        onFailure: () => {
+          warning = FINANCIAL_SYNC_WARNING;
+        },
+      },
     );
     revalidateFuelPaths();
-    return {success: true, data};
+    return {success: true, data, ...(warning ? {warning} : {})};
   } catch (error) {
     return mapFuelMutationError(error, 'Erro ao registrar abastecimento.');
   }
@@ -158,15 +169,22 @@ export async function updateFuelRecordAction(
 
   try {
     const supabase = await getServerSupabaseClient();
+    let warning: string | undefined;
     const data = await updateFuelRecord(
       supabase,
       resolved.data.companyId,
       fuelRecordId,
       parsed.data,
       resolved.data.profileId,
+      {
+        client: getFinancialIntegrationClient(supabase),
+        onFailure: () => {
+          warning = FINANCIAL_SYNC_WARNING;
+        },
+      },
     );
     revalidateFuelPaths(fuelRecordId);
-    return {success: true, data};
+    return {success: true, data, ...(warning ? {warning} : {})};
   } catch (error) {
     return mapFuelMutationError(error, 'Erro ao atualizar abastecimento.');
   }
@@ -185,6 +203,7 @@ export async function deleteFuelRecordAction(
       resolved.data.companyId,
       fuelRecordId,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateFuelPaths(fuelRecordId);
     return {success: true, data: undefined};

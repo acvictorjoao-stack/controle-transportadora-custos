@@ -138,18 +138,23 @@ describe('DRE PostgREST pagination (>1000)', () => {
       const orders: Array<{column: string; ascending?: boolean}> = [];
       const api: Record<string, unknown> = {};
       const self = () => api;
+      let fromVoidedTrips = false;
       api.select = vi.fn(self);
       api.eq = vi.fn(self);
       api.is = vi.fn(self);
       api.not = vi.fn(self);
       api.gte = vi.fn(self);
       api.lte = vi.fn(self);
-      api.or = vi.fn(self);
+      api.or = vi.fn((_expr: string, options?: {referencedTable?: string}) => {
+        fromVoidedTrips = Boolean(options?.referencedTable);
+        return self();
+      });
       api.order = vi.fn((column: string, opts?: {ascending?: boolean}) => {
         orders.push({column, ascending: opts?.ascending});
         return self();
       });
       api.range = vi.fn(async (from: number, to: number) => {
+        if (fromVoidedTrips) return {data: [], error: null, count: 0};
         rangeCalls.push({from, to, orders: [...orders]});
         return {
           data: allRows.slice(from, to + 1),

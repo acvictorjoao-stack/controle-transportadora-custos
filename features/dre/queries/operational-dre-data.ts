@@ -1,5 +1,10 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 
+import {
+  VOIDED_TRIP_ALIAS,
+  VOIDED_TRIP_FILTER,
+  VOIDED_TRIP_JOIN,
+} from '@/features/financial/queries/voided-trip';
 import {mapDatabaseError} from '@/features/master/companies/utils/database-error';
 import {
   resolveTripDistanceSource,
@@ -8,7 +13,7 @@ import {
 } from '@/features/trips/utils/trip-distance';
 import {formatPlate} from '@/features/vehicles/utils/vehicle-format';
 import {resolveOperationalDreExpenseDimensionFilter} from '@/features/dre/services/operational-dre-expense-scope';
-import {fetchAllPagedRows} from '@/lib/supabase/fetch-all-pages';
+import {fetchAllPagedRows, type PagedFetchResult} from '@/lib/supabase/fetch-all-pages';
 
 import type {
   OperationalDreExpenseRow,
@@ -475,11 +480,57 @@ export interface FetchOperationalDreExpensesOptions {
 }
 
 /**
+ * Custos de viagens canceladas ou excluídas, pela data do lançamento. Voltam sem
+ * `tripId`: seguem as mesmas regras do custo sem viagem (filtros e rateio).
+ */
+async function fetchVoidedTripExpenses(
+  supabase: SupabaseClient,
+  companyId: string,
+  filters: OperationalDreFilters,
+  vehicleIds?: string[],
+): Promise<ExpenseRawRow[]> {
+  // Como no custo sem viagem: com filtro de rota não há como provar o vínculo.
+  if (filters.routeId) return [];
+
+  const rows = await fetchAllPagedRows<ExpenseRawRow>(
+    async (from, to) => {
+      let query = supabase
+        .from('financial_entries')
+        .select(`${DRE_EXPENSE_COLUMNS}, ${VOIDED_TRIP_JOIN}`, {count: 'exact'})
+        .eq('company_id', companyId)
+        .eq('entry_type', 'expense')
+        .is('deleted_at', null)
+        .not('entry_status', 'in', '(cancelled,reversed)')
+        .or(VOIDED_TRIP_FILTER, {referencedTable: VOIDED_TRIP_ALIAS});
+
+      if (filters.branchId) query = query.eq('branch_id', filters.branchId);
+      if (filters.costCenterId) {
+        query = query.eq('cost_center_id', filters.costCenterId);
+      }
+      if (filters.driverId) query = query.eq('driver_id', filters.driverId);
+      if (filters.vehicleId) query = query.eq('vehicle_id', filters.vehicleId);
+      if (filters.customerId) query = query.eq('customer_id', filters.customerId);
+      if (vehicleIds) query = query.in('vehicle_id', vehicleIds);
+      if (filters.dateFrom) query = query.gte('entry_date', filters.dateFrom);
+      if (filters.dateTo) query = query.lte('entry_date', filters.dateTo);
+
+      return (await query
+        .order('id', {ascending: true})
+        .range(from, to)) as unknown as PagedFetchResult<ExpenseRawRow>;
+    },
+    {mapError: postgrestError},
+  );
+
+  return rows.map((row) => ({...row, trip_id: null}));
+}
+
+/**
  * Despesas operacionais em `financial_entries` — mesma fonte de
  * combustível/manutenção/pneus (`get_financial_stats`) e contas a pagar.
  *
  * Escopo: `resolveOperationalDreExpenseDimensionFilter`
- * = (trip_id ∈ T) OR (trip_id IS NULL AND predicados AND entry_date).
+ * = (trip_id ∈ T) OR (trip_id IS NULL AND predicados AND entry_date),
+ * mais os custos de viagens canceladas ou excluídas, tratados como sem viagem.
  *
  * Audit #7 — competência: vinculados seguem T (`completed_at`); órfãos usam
  * `entry_date` só no braço do OR (não na query base).
@@ -525,8 +576,9 @@ export async function fetchOperationalDreExpenses(
     },
     {mapError: postgrestError},
   );
+  const voidedRows = await fetchVoidedTripExpenses(supabase, companyId, filters);
 
-  return mapExpenseRowsWithCostCenters(supabase, companyId, rows);
+  return mapExpenseRowsWithCostCenters(supabase, companyId, [...rows, ...voidedRows]);
 }
 
 /**
@@ -575,6 +627,7 @@ export async function fetchOperationalDreTripsForVehicles(
 /**
  * Despesas sem `trip_id` vinculadas aos veículos — candidatas ao rateio por KM.
  * Audit #7: órfãs usam competência por `entry_date` (não `completed_at`).
+ * Inclui os custos de viagens canceladas ou excluídas desses veículos.
  *
  * Paginação completa: evita truncamento silencioso PostgREST (max_rows=1000).
  */
@@ -611,5 +664,18 @@ export async function fetchOperationalDreUnlinkedVehicleExpenses(
     {mapError: postgrestError},
   );
 
-  return mapExpenseRowsWithCostCenters(supabase, companyId, rows);
+  // A rota e o cliente não restringem esta base (é o denominador do veículo).
+  const voidedRows = await fetchVoidedTripExpenses(
+    supabase,
+    companyId,
+    {
+      branchId: filters.branchId,
+      costCenterId: filters.costCenterId,
+      dateFrom: filters.dateFrom,
+      dateTo: filters.dateTo,
+    },
+    uniqueIds,
+  );
+
+  return mapExpenseRowsWithCostCenters(supabase, companyId, [...rows, ...voidedRows]);
 }

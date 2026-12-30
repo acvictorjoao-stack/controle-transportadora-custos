@@ -13,6 +13,7 @@ import {Button, buttonVariants} from '@/components/ui/button';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {Input} from '@/components/ui/input';
 import {ROUTES} from '@/constants/routes/paths';
+import {useToast} from '@/contexts/feedback/toast-context';
 import type {BranchSelectOption} from '@/features/organization/branches/types';
 import {SupplierSelect} from '@/features/suppliers/components';
 import {useSupplierOptions} from '@/features/suppliers/hooks/use-supplier-options';
@@ -72,6 +73,7 @@ type TabId = (typeof TABS)[number]['id'];
 
 function TireDetailView({companyId, data, branches, vehicles, suppliers: initialSuppliers}: TireDetailViewProps) {
   const router = useRouter();
+  const toast = useToast();
   const [activeTab, setActiveTab] = React.useState<TabId>('resumo');
   const [modalOpen, setModalOpen] = React.useState(false);
   const {tire} = data;
@@ -158,6 +160,7 @@ function TireDetailView({companyId, data, branches, vehicles, suppliers: initial
       warranty: recapForm.warranty || null,
     });
     setFormLoading(false);
+    if (result.success && result.warning) toast.error(result.warning);
     if (result.success) handleRefresh();
   }
 

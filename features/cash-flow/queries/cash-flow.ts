@@ -113,6 +113,15 @@ function sumSigned(rows: CashFlowLineRow[]): number {
 }
 
 /**
+ * O lançamento de estorno só anula o original, que já sai do caixa ao ficar
+ * 'reversed'. Contá-lo viraria uma saída nova. O estorno de recebimento é outra
+ * coisa: vem como movimento negativo do próprio título e continua entrando.
+ */
+function isCashMovement(row: CashFlowLineRow): boolean {
+  return row.entry_type !== 'reversal';
+}
+
+/**
  * Gasto da viagem pago com adiantamento do motorista não é uma segunda saída de
  * caixa: o dinheiro saiu no adiantamento (Fase 1, D6/D8). Esses lançamentos (e
  * os estornos deles) ficam fora do caixa; continuam no custo da viagem e da DRE.
@@ -200,7 +209,7 @@ async function fetchLineRows(
     {mapError: postgrestError},
   );
 
-  return excludeAdvanceConsumption(supabase, companyId, rows);
+  return excludeAdvanceConsumption(supabase, companyId, rows.filter(isCashMovement));
 }
 
 export async function getCashFlowSummary(

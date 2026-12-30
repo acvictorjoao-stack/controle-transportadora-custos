@@ -16,7 +16,7 @@ const taxIdSchema = z
 const optionalPhoneSchema = z
   .string()
   .trim()
-  .optional()
+  .nullish()
   .transform((value) => {
     if (!value?.length) return null;
     const digits = digitsOnly(value).slice(0, 11);
@@ -30,7 +30,7 @@ const optionalPhoneSchema = z
 const optionalUppercase = z
   .string()
   .trim()
-  .optional()
+  .nullish()
   .transform((value) => {
     if (!value?.length) return null;
     return value.toUpperCase();
@@ -45,8 +45,7 @@ export const updateCompanyProfileSchema = z.object({
   tradeName: z
     .string()
     .trim()
-    .nullable()
-    .optional()
+    .nullish()
     .transform((value) => {
       if (value === null || value === undefined) return null;
       const trimmed = value.trim();
@@ -59,7 +58,7 @@ export const updateCompanyProfileSchema = z.object({
   website: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((value) => (value?.length ? value : null)),
   stateRegistration: optionalUppercase,
   municipalRegistration: optionalUppercase,
@@ -67,7 +66,7 @@ export const updateCompanyProfileSchema = z.object({
   addressNumber: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((value) => (value?.length ? value : null)),
   addressComplement: optionalUppercase,
   addressNeighborhood: optionalUppercase,
@@ -75,7 +74,7 @@ export const updateCompanyProfileSchema = z.object({
   addressState: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((value) => {
       if (!value?.length) return null;
       return value.toUpperCase();
@@ -83,7 +82,7 @@ export const updateCompanyProfileSchema = z.object({
   addressZip: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((value) => {
       if (!value?.length) return null;
       const digits = digitsOnly(value).slice(0, 8);
@@ -93,7 +92,7 @@ export const updateCompanyProfileSchema = z.object({
   addressCountry: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((value) => (value?.length ? value.toUpperCase() : 'BRASIL')),
 });
 

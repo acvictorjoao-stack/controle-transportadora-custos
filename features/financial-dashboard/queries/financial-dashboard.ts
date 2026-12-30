@@ -39,13 +39,16 @@ function isOpenStatus(status: FinancialEntryStatus): boolean {
   return status === 'pending' || status === 'overdue';
 }
 
+// O estorno só anula o original (que sai da conta como 'reversed'), como no Fluxo de Caixa.
 function isReceivable(row: Pick<MetricRow, 'source_module' | 'entry_type'>): boolean {
+  if (row.entry_type === 'reversal') return false;
   return (
     row.source_module === ACCOUNTS_RECEIVABLE_SOURCE_MODULE || row.entry_type === 'revenue'
   );
 }
 
 function isPayable(row: Pick<MetricRow, 'source_module' | 'entry_type'>): boolean {
+  if (row.entry_type === 'reversal') return false;
   return row.source_module === ACCOUNTS_PAYABLE_SOURCE_MODULE || row.entry_type === 'expense';
 }
 

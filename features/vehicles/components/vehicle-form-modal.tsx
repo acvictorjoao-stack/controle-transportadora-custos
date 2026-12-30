@@ -27,6 +27,7 @@ import {
   formatDecimalInput,
   formatIntegerInput,
   formatOdometerInput,
+  odometerToInput,
   formatPlateInput,
   formatRenavamInput,
   formatYearInput,
@@ -100,7 +101,7 @@ function VehicleFormContent({
     buildVehicleFormState(vehicle),
   );
   const [currentOdometerKm, setCurrentOdometerKm] = React.useState(
-    String(vehicle?.currentOdometerKm ?? 0),
+    odometerToInput(vehicle?.currentOdometerKm ?? 0),
   );
   const [fieldErrors, setFieldErrors] = React.useState<FieldErrors>({});
   const [formError, setFormError] = React.useState<string | null>(null);
@@ -131,7 +132,11 @@ function VehicleFormContent({
       return;
     }
 
-    const payload = buildVehicleFormPayload(formData, {isEdit, currentOdometerKm});
+    const payload = buildVehicleFormPayload(formData, {
+      isEdit,
+      currentOdometerKm,
+      loadedOdometerKm: vehicle?.currentOdometerKm,
+    });
 
     const result =
       isEdit && vehicle
@@ -357,7 +362,7 @@ function VehicleFormContent({
         >
           <Input
             id="initialOdometerKm"
-            inputMode="numeric"
+            inputMode="decimal"
             disabled={isEdit}
             value={formData.initialOdometerKm}
             onChange={(e) =>
@@ -374,7 +379,7 @@ function VehicleFormContent({
           >
             <Input
               id="currentOdometerKm"
-              inputMode="numeric"
+              inputMode="decimal"
               value={currentOdometerKm}
               onChange={(e) => setCurrentOdometerKm(formatOdometerInput(e.target.value))}
               autoComplete="off"

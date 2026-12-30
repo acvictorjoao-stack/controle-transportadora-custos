@@ -21,7 +21,7 @@ export const createCostCenterSchema = z.object({
   description: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((v) => (v?.length ? v.toUpperCase() : null)),
 });
 

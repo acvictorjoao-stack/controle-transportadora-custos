@@ -2,6 +2,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 
 import {mapDatabaseError} from '@/features/master/companies/utils/database-error';
 import {logError} from '@/lib/logging/error-logger';
+import type {FinancialSyncOptions} from '@/features/financial/services/integration-client';
 
 import {
   FUEL_DETAIL_COLUMNS,
@@ -323,6 +324,7 @@ export async function createFuelRecord(
   companyId: string,
   input: CreateFuelRecordInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<FuelRecord> {
   const tankCapacity = await fetchVehicleTankCapacity(supabase, companyId, input.vehicleId);
   const {previousOdometerKm, metrics} = await resolveMetrics(
@@ -351,10 +353,16 @@ export async function createFuelRecord(
 
   try {
     const {onFuelRecordCreated} = await import('@/features/financial/services/integration-events');
-    await onFuelRecordCreated(supabase, companyId, record, profileId);
+    await onFuelRecordCreated(
+      financialSync.client ?? supabase,
+      companyId,
+      record,
+      profileId,
+    );
   } catch (error) {
     // Financial integration must not block fuel operations, but must not fail silently.
     reportFuelFinancialSyncFailure(error, 'financialSync', companyId, record.id);
+    financialSync.onFailure?.();
   }
 
   return record;
@@ -385,6 +393,7 @@ export async function updateFuelRecord(
   fuelRecordId: string,
   input: UpdateFuelRecordInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<FuelRecord> {
   const tankCapacity = await fetchVehicleTankCapacity(supabase, companyId, input.vehicleId);
   const {previousOdometerKm, metrics} = await resolveMetrics(
@@ -416,9 +425,15 @@ export async function updateFuelRecord(
 
   try {
     const {onFuelRecordUpdated} = await import('@/features/financial/services/integration-events');
-    await onFuelRecordUpdated(supabase, companyId, record, profileId);
+    await onFuelRecordUpdated(
+      financialSync.client ?? supabase,
+      companyId,
+      record,
+      profileId,
+    );
   } catch (error) {
     reportFuelFinancialSyncFailure(error, 'financialSync', companyId, record.id);
+    financialSync.onFailure?.();
   }
 
   return record;
@@ -429,12 +444,18 @@ export async function softDeleteFuelRecord(
   companyId: string,
   fuelRecordId: string,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<void> {
   try {
     const {onLinkedFinancialEntryDeleted} = await import(
       '@/features/financial/services/integration-events'
     );
-    await onLinkedFinancialEntryDeleted(supabase, companyId, profileId, {fuelRecordId});
+    await onLinkedFinancialEntryDeleted(
+      financialSync.client ?? supabase,
+      companyId,
+      profileId,
+      {fuelRecordId},
+    );
   } catch (error) {
     reportFuelFinancialSyncFailure(error, 'financialDelete', companyId, fuelRecordId);
   }

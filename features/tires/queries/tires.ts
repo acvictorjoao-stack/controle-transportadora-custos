@@ -1,6 +1,8 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 
+import type {FinancialSyncOptions} from '@/features/financial/services/integration-client';
 import {mapDatabaseError} from '@/features/master/companies/utils/database-error';
+import {logError} from '@/lib/logging/error-logger';
 
 import {
   TIRE_DETAIL_COLUMNS,
@@ -203,11 +205,47 @@ export async function listTiresByMaintenanceRecordId(
   return (data ?? []).map((row) => mapTireRow(row as unknown as TireRow));
 }
 
+/**
+ * Lançamento automático do custo do pneu. A falha não desfaz o cadastro, mas
+ * fica registrada e chega a quem chamou.
+ */
+async function syncTireFinancialEntry(
+  supabase: SupabaseClient,
+  companyId: string,
+  tire: Tire,
+  profileId: string,
+  financialSync: FinancialSyncOptions,
+): Promise<void> {
+  try {
+    const {onTireCostUpdated} = await import('@/features/financial/services/integration-events');
+    await onTireCostUpdated(financialSync.client ?? supabase, companyId, tire, profileId);
+  } catch (error) {
+    reportTireFinancialSyncFailure(error, 'financialSync', companyId, tire.id);
+    financialSync.onFailure?.();
+  }
+}
+
+function reportTireFinancialSyncFailure(
+  error: unknown,
+  action: 'financialSync' | 'financialDelete',
+  companyId: string,
+  tireId: string,
+): void {
+  const err = error instanceof Error ? error : new Error(String(error));
+  logError(err, `tires.${action}:${tireId}`);
+  console.error(`[tires] Financial ${action} failed`, {
+    companyId,
+    tireId,
+    message: err.message,
+  });
+}
+
 export async function createTire(
   supabase: SupabaseClient,
   companyId: string,
   input: CreateTireInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<Tire> {
   const payload = buildTirePayload(input, profileId, true);
 
@@ -223,12 +261,7 @@ export async function createTire(
 
   const tire = mapTireRow(data as unknown as TireRow);
 
-  try {
-    const {onTireCostUpdated} = await import('@/features/financial/services/integration-events');
-    await onTireCostUpdated(supabase, companyId, tire, profileId);
-  } catch {
-    // Financial integration must not block tire operations
-  }
+  await syncTireFinancialEntry(supabase, companyId, tire, profileId, financialSync);
 
   return tire;
 }
@@ -239,6 +272,7 @@ export async function updateTire(
   tireId: string,
   input: UpdateTireInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<Tire> {
   const payload = buildTirePayload(input, profileId, false);
 
@@ -257,12 +291,7 @@ export async function updateTire(
 
   const tire = mapTireRow(data as unknown as TireRow);
 
-  try {
-    const {onTireCostUpdated} = await import('@/features/financial/services/integration-events');
-    await onTireCostUpdated(supabase, companyId, tire, profileId);
-  } catch {
-    // Financial integration must not block tire operations
-  }
+  await syncTireFinancialEntry(supabase, companyId, tire, profileId, financialSync);
 
   return tire;
 }
@@ -272,14 +301,20 @@ export async function softDeleteTire(
   companyId: string,
   tireId: string,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<void> {
   try {
     const {onLinkedFinancialEntryDeleted} = await import(
       '@/features/financial/services/integration-events'
     );
-    await onLinkedFinancialEntryDeleted(supabase, companyId, profileId, {tireId});
-  } catch {
-    // Financial integration must not block tire operations
+    await onLinkedFinancialEntryDeleted(
+      financialSync.client ?? supabase,
+      companyId,
+      profileId,
+      {tireId},
+    );
+  } catch (error) {
+    reportTireFinancialSyncFailure(error, 'financialDelete', companyId, tireId);
   }
 
   const {error} = await supabase
@@ -510,6 +545,7 @@ export async function createTireRecap(
   companyId: string,
   input: CreateTireRecapInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<TireRecap> {
   const tire = await getTireById(supabase, companyId, input.tireId);
   if (!tire) throw new Error('Pneu não encontrado.');
@@ -545,12 +581,7 @@ export async function createTireRecap(
   const recap = mapTireRecapRow(data);
   const updatedTire = await getTireById(supabase, companyId, input.tireId);
   if (updatedTire) {
-    try {
-      const {onTireCostUpdated} = await import('@/features/financial/services/integration-events');
-      await onTireCostUpdated(supabase, companyId, updatedTire, profileId);
-    } catch {
-      // Financial integration must not block tire operations
-    }
+    await syncTireFinancialEntry(supabase, companyId, updatedTire, profileId, financialSync);
   }
 
   return recap;

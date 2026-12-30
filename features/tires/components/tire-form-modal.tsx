@@ -167,6 +167,7 @@ function TireFormContent({
 
     onSaved(result.data);
     toast.success(isEdit ? 'Pneu atualizado com sucesso' : 'Pneu criado com sucesso');
+    if (result.warning) toast.error(result.warning);
     onClose();
   }
 

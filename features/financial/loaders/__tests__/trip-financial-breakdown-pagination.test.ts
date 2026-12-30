@@ -72,6 +72,7 @@ describe('trip financial breakdown mileage pagination', () => {
       api.eq = vi.fn(self);
       api.is = vi.fn(self);
       api.not = vi.fn(self);
+      api.or = vi.fn(self);
       api.gte = vi.fn(self);
       api.lte = vi.fn(self);
       api.order = vi.fn(self);

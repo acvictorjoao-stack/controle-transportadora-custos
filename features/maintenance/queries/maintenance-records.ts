@@ -1,5 +1,6 @@
 import type {SupabaseClient} from '@supabase/supabase-js';
 
+import type {FinancialSyncOptions} from '@/features/financial/services/integration-client';
 import {mapDatabaseError} from '@/features/master/companies/utils/database-error';
 import {logError} from '@/lib/logging/error-logger';
 
@@ -267,6 +268,7 @@ async function syncMaintenanceFinancialEntry(
   companyId: string,
   maintenanceRecordId: string,
   profileId: string,
+  financialSync: FinancialSyncOptions,
 ): Promise<string | null> {
   const record = await getMaintenanceRecordById(supabase, companyId, maintenanceRecordId);
   if (!record) return null;
@@ -275,7 +277,12 @@ async function syncMaintenanceFinancialEntry(
     const {onMaintenanceRecordCreated} = await import(
       '@/features/financial/services/integration-events'
     );
-    await onMaintenanceRecordCreated(supabase, companyId, record, profileId);
+    await onMaintenanceRecordCreated(
+      financialSync.client ?? supabase,
+      companyId,
+      record,
+      profileId,
+    );
     return null;
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));
@@ -294,6 +301,7 @@ export async function createMaintenanceRecord(
   companyId: string,
   input: CreateMaintenanceRecordInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<MaintenanceRecordMutationResult> {
   const metrics = calculateMaintenanceMetrics({
     openedAt: input.openedAt,
@@ -322,6 +330,7 @@ export async function createMaintenanceRecord(
     companyId,
     record.id,
     profileId,
+    financialSync,
   );
 
   return {
@@ -336,6 +345,7 @@ export async function updateMaintenanceRecord(
   maintenanceRecordId: string,
   input: UpdateMaintenanceRecordInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<MaintenanceRecordMutationResult> {
   const metrics = calculateMaintenanceMetrics({
     openedAt: input.openedAt,
@@ -379,6 +389,7 @@ export async function updateMaintenanceRecord(
     companyId,
     record.id,
     profileId,
+    financialSync,
   );
 
   return {
@@ -392,12 +403,18 @@ export async function softDeleteMaintenanceRecord(
   companyId: string,
   maintenanceRecordId: string,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<void> {
   try {
     const {onLinkedFinancialEntryDeleted} = await import(
       '@/features/financial/services/integration-events'
     );
-    await onLinkedFinancialEntryDeleted(supabase, companyId, profileId, {maintenanceRecordId});
+    await onLinkedFinancialEntryDeleted(
+      financialSync.client ?? supabase,
+      companyId,
+      profileId,
+      {maintenanceRecordId},
+    );
   } catch (error) {
     const err = error instanceof Error ? error : new Error(String(error));
     logError(err, `maintenance.financialDelete:${maintenanceRecordId}`);
@@ -623,6 +640,7 @@ export async function createMaintenancePart(
   input: CreateMaintenancePartInput,
   profileId: string,
   context: {branchId?: string | null; vehicleId?: string | null; driverId?: string | null; tripId?: string | null},
+  financialSync: FinancialSyncOptions = {},
 ): Promise<MaintenancePart> {
   const totalPrice = calculatePartTotal(input.quantity, input.unitPrice ?? 0);
 
@@ -651,7 +669,13 @@ export async function createMaintenancePart(
     throw new Error(mapDatabaseError(error));
   }
 
-  await syncMaintenanceFinancialEntry(supabase, companyId, input.maintenanceRecordId, profileId);
+  await syncMaintenanceFinancialEntry(
+    supabase,
+    companyId,
+    input.maintenanceRecordId,
+    profileId,
+    financialSync,
+  );
 
   return mapMaintenancePartRow(data as Parameters<typeof mapMaintenancePartRow>[0]);
 }
@@ -662,6 +686,7 @@ export async function updateMaintenancePart(
   partId: string,
   input: UpdateMaintenancePartInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<MaintenancePart> {
   const totalPrice = calculatePartTotal(input.quantity, input.unitPrice ?? 0);
 
@@ -688,7 +713,13 @@ export async function updateMaintenancePart(
   }
 
   const part = mapMaintenancePartRow(data as Parameters<typeof mapMaintenancePartRow>[0]);
-  await syncMaintenanceFinancialEntry(supabase, companyId, part.maintenanceRecordId, profileId);
+  await syncMaintenanceFinancialEntry(
+    supabase,
+    companyId,
+    part.maintenanceRecordId,
+    profileId,
+    financialSync,
+  );
 
   return part;
 }
@@ -698,6 +729,7 @@ export async function softDeleteMaintenancePart(
   companyId: string,
   partId: string,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<void> {
   const {data: partRow} = await supabase
     .from('maintenance_parts')
@@ -723,6 +755,7 @@ export async function softDeleteMaintenancePart(
       companyId,
       String(partRow.maintenance_record_id),
       profileId,
+      financialSync,
     );
   }
 }
@@ -755,6 +788,7 @@ export async function createMaintenanceService(
   input: CreateMaintenanceServiceInput,
   profileId: string,
   context: {branchId?: string | null; vehicleId?: string | null; driverId?: string | null; tripId?: string | null},
+  financialSync: FinancialSyncOptions = {},
 ): Promise<MaintenanceService> {
   const {data, error} = await supabase
     .from('maintenance_services')
@@ -778,7 +812,13 @@ export async function createMaintenanceService(
     throw new Error(mapDatabaseError(error));
   }
 
-  await syncMaintenanceFinancialEntry(supabase, companyId, input.maintenanceRecordId, profileId);
+  await syncMaintenanceFinancialEntry(
+    supabase,
+    companyId,
+    input.maintenanceRecordId,
+    profileId,
+    financialSync,
+  );
 
   return mapMaintenanceServiceRow(data as Parameters<typeof mapMaintenanceServiceRow>[0]);
 }
@@ -789,6 +829,7 @@ export async function updateMaintenanceService(
   serviceId: string,
   input: UpdateMaintenanceServiceInput,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<MaintenanceService> {
   const {data, error} = await supabase
     .from('maintenance_services')
@@ -810,7 +851,13 @@ export async function updateMaintenanceService(
   }
 
   const service = mapMaintenanceServiceRow(data as Parameters<typeof mapMaintenanceServiceRow>[0]);
-  await syncMaintenanceFinancialEntry(supabase, companyId, service.maintenanceRecordId, profileId);
+  await syncMaintenanceFinancialEntry(
+    supabase,
+    companyId,
+    service.maintenanceRecordId,
+    profileId,
+    financialSync,
+  );
 
   return service;
 }
@@ -820,6 +867,7 @@ export async function softDeleteMaintenanceService(
   companyId: string,
   serviceId: string,
   profileId: string,
+  financialSync: FinancialSyncOptions = {},
 ): Promise<void> {
   const {data: serviceRow} = await supabase
     .from('maintenance_services')
@@ -845,6 +893,7 @@ export async function softDeleteMaintenanceService(
       companyId,
       String(serviceRow.maintenance_record_id),
       profileId,
+      financialSync,
     );
   }
 }
