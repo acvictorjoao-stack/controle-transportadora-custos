@@ -249,6 +249,23 @@ async function createInstallmentEntry(
   );
 }
 
+/**
+ * Pago porque nasceu à vista, e não porque alguém quitou a conta: em Contas a
+ * Pagar só entra o que tem vencimento, e a quitação mantém o vencimento. Exige a
+ * mesma origem: manutenção e pneu podem dividir um lançamento pelo tire_id.
+ */
+function isPaidAtSightByOrigin(
+  existing: FinancialEntry,
+  input: CreateFinancialEntryFromOperationInput,
+): boolean {
+  return (
+    existing.entryStatus === 'paid' &&
+    !existing.dueDate &&
+    existing.sourceModule === input.sourceModule &&
+    existing.sourceId === input.sourceId
+  );
+}
+
 async function syncInstallmentEntry(
   supabase: SupabaseClient,
   companyId: string,
@@ -267,8 +284,10 @@ async function syncInstallmentEntry(
     ? {entryStatus: 'pending' as const, dueDate: installment.dueDate, paidAt: null}
     : resolveCashPayment(input);
 
-  // Preserve settlement done in Contas a Pagar / Fluxo de Caixa.
-  const alreadyPaid = existing.entryStatus === 'paid';
+  // Preserve settlement done in Contas a Pagar / Fluxo de Caixa. Um custo à vista
+  // não tem quitação própria: o pagamento acompanha o registro de origem.
+  const alreadyPaid =
+    existing.entryStatus === 'paid' && !isPaidAtSightByOrigin(existing, input);
   if (alreadyPaid && existing.paidAmount != null && existing.paidAmount > installment.amount) {
     throw new Error(
       'O valor do lançamento não pode ficar abaixo do valor já pago.',
@@ -277,8 +296,9 @@ async function syncInstallmentEntry(
   const entryStatus = alreadyPaid ? 'paid' : payment.entryStatus;
   const dueDate = alreadyPaid ? existing.dueDate : payment.dueDate;
   const paidAt = alreadyPaid ? existing.paidAt : payment.paidAt;
+  const settledAmount = alreadyPaid ? existing.paidAmount : null;
   const paidAmount =
-    entryStatus === 'paid' ? (existing.paidAmount ?? installment.amount) : null;
+    entryStatus === 'paid' ? (settledAmount ?? installment.amount) : null;
 
   const {error} = await supabase
     .from('financial_entries')
@@ -348,7 +368,8 @@ export async function upsertFinancialInstallmentsFromOperation(
   const category = await getCategoryBySlug(supabase, companyId, input.categorySlug);
   const costCenterId = await resolveOperationCostCenterId(supabase, companyId, input);
   const existing = (await listExistingOperationEntries(supabase, companyId, input)).filter(
-    (entry) => entry.entryStatus !== 'reversed',
+    // O estorno carrega o vínculo do original, mas nunca é a origem.
+    (entry) => entry.entryStatus !== 'reversed' && entry.entryType !== 'reversal',
   );
 
   const byNumber = new Map<number, FinancialEntry>();

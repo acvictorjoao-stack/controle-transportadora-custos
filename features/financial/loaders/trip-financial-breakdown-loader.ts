@@ -9,6 +9,11 @@ import {fetchAllPagedRows} from '@/lib/supabase/fetch-all-pages';
 import {FINANCIAL_LIST_COLUMNS} from '../constants';
 import {listFinancialEntriesByRelation} from '../queries/financial-entries';
 import {
+  VOIDED_TRIP_ALIAS,
+  VOIDED_TRIP_FILTER,
+  VOIDED_TRIP_JOIN,
+} from '../queries/voided-trip';
+import {
   allocateOperationalCostsByMileage,
   type AllocatedOperationalCost,
 } from '../services/allocate-operational-costs-by-mileage';
@@ -120,32 +125,42 @@ async function fetchVehicleTripsForMileage(
  * Despesas do veículo sem `trip_id` no período — candidatas ao rateio.
  * Audit #7: órfãs filtradas por `entry_date` (não por `completed_at` da viagem).
  * Paginação completa (sem `.limit(500)` / max_rows).
+ * `fromVoidedTrips`: em vez das despesas sem viagem, as de viagens canceladas
+ * ou excluídas, que a DRE também rateia.
  */
 async function fetchVehicleUnlinkedExpenses(
   supabase: SupabaseClient,
   companyId: string,
   vehicleId: string,
   period: TripFinancialBreakdownPeriod,
+  fromVoidedTrips = false,
 ): Promise<FinancialEntry[]> {
+  const columns: string = fromVoidedTrips
+    ? `${FINANCIAL_LIST_COLUMNS}, ${VOIDED_TRIP_JOIN}`
+    : FINANCIAL_LIST_COLUMNS;
+
   const rows = await fetchAllPagedRows<FinancialEntryRow>(
     async (from, to) => {
       let query = supabase
         .from('financial_entries')
-        .select(FINANCIAL_LIST_COLUMNS, {count: 'exact'})
+        .select(columns, {count: 'exact'})
         .eq('company_id', companyId)
         .eq('vehicle_id', vehicleId)
         .eq('entry_type', 'expense')
-        .is('trip_id', null)
         .is('deleted_at', null)
         .not('entry_status', 'in', '(cancelled,reversed)')
         .order('entry_date', {ascending: false});
+
+      query = fromVoidedTrips
+        ? query.or(VOIDED_TRIP_FILTER, {referencedTable: VOIDED_TRIP_ALIAS})
+        : query.is('trip_id', null);
 
       if (period.dateFrom) query = query.gte('entry_date', period.dateFrom);
       if (period.dateTo) query = query.lte('entry_date', period.dateTo);
 
       const result = await query.range(from, to);
       return {
-        data: (result.data ?? null) as FinancialEntryRow[] | null,
+        data: (result.data ?? null) as unknown as FinancialEntryRow[] | null,
         error: result.error,
         count: result.count,
       };
@@ -208,10 +223,12 @@ export async function getTripFinancialBreakdown(
   );
 
   if (canAllocate && vehicleId) {
-    const [vehicleTrips, unlinkedExpenses] = await Promise.all([
+    const [vehicleTrips, withoutTrip, fromVoidedTrips] = await Promise.all([
       fetchVehicleTripsForMileage(supabase, companyId, vehicleId, resolvedPeriod),
       fetchVehicleUnlinkedExpenses(supabase, companyId, vehicleId, resolvedPeriod),
+      fetchVehicleUnlinkedExpenses(supabase, companyId, vehicleId, resolvedPeriod, true),
     ]);
+    const unlinkedExpenses = [...withoutTrip, ...fromVoidedTrips];
 
     if (unlinkedExpenses.length > 0 && vehicleTrips.length > 0) {
       const allocation = allocateOperationalCostsByMileage(

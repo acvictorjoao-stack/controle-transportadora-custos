@@ -127,9 +127,27 @@ export function normalizeInteger(
   return Number.isInteger(num) && num > 0 ? num : null;
 }
 
-/** Hodômetro: somente dígitos (inteiros ≥ 0). */
+/**
+ * Hodômetro digitado: dígitos e, no máximo, uma casa decimal com vírgula
+ * (a coluna é numeric(12,1)). Ponto é separador de milhar e sai do texto,
+ * exceto depois de quatro ou mais dígitos, onde só pode ser decimal.
+ */
 export function formatOdometerInput(value: string | null | undefined): string {
-  return digitsOnly(value ?? '');
+  const text = (value ?? '').trim().replace(/^(\d{4,})\.(\d{0,2})$/, '$1,$2');
+  const [integerPart, ...decimalParts] = text.split(',');
+  const integer = digitsOnly(integerPart);
+  if (!integer || decimalParts.length === 0) return integer;
+  return `${integer},${digitsOnly(decimalParts.join('')).slice(0, 1)}`;
+}
+
+/** Hodômetro vindo do banco para o campo do formulário (125430.5 → "125430,5"). */
+export function odometerToInput(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '0';
+  return String(roundOdometer(value)).replace('.', ',');
+}
+
+function roundOdometer(value: number): number {
+  return Math.round(value * 10) / 10;
 }
 
 export function normalizeOdometer(
@@ -138,10 +156,12 @@ export function normalizeOdometer(
 ): number {
   if (value === undefined || value === null || value === '') return fallback;
   if (typeof value === 'number') {
-    return Number.isFinite(value) && value >= 0 ? Math.trunc(value) : fallback;
+    return Number.isFinite(value) && value >= 0 ? roundOdometer(value) : fallback;
   }
-  const digits = formatOdometerInput(value);
+  // "980.5" é um número já convertido em texto; "125.430" é milhar.
+  const text = value.trim().replace(/^(\d+)\.(\d{1,2})$/, '$1,$2');
+  const digits = formatOdometerInput(text);
   if (!digits) return fallback;
-  const num = Number(digits);
+  const num = Number(digits.replace(',', '.'));
   return Number.isFinite(num) && num >= 0 ? num : fallback;
 }

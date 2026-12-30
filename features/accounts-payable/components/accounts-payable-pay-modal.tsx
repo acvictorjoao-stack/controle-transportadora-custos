@@ -14,6 +14,7 @@ import {markAccountsPayablePaidAction} from '../actions';
 import type {AccountsPayableEntry} from '../types';
 import type {MarkAccountsPayablePaidInput} from '../validation';
 import {formatCurrencyInput, maskCurrencyInput, parseCurrencyInput} from '../utils/currency';
+import {getPartialPaymentError} from '@/features/financial/utils/full-payment';
 import {toCivilDate, todayCivilDate} from '@/lib/formatting/date';
 
 export interface AccountsPayablePayModalProps {
@@ -78,14 +79,18 @@ function AccountsPayablePayForm({
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    setSubmitting(true);
     setFormError(null);
     setFieldErrors({});
 
-    const result = await markAccountsPayablePaidAction(entry.id, {
-      paidAt,
-      paidAmount: parseCurrencyInput(amountDisplay),
-    });
+    const paidAmount = parseCurrencyInput(amountDisplay);
+    const partialError = getPartialPaymentError(entry.amount, paidAmount);
+    if (partialError) {
+      setFieldErrors({paidAmount: partialError});
+      return;
+    }
+
+    setSubmitting(true);
+    const result = await markAccountsPayablePaidAction(entry.id, {paidAt, paidAmount});
 
     if (!result.success) {
       setFormError(result.error);

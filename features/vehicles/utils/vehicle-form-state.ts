@@ -3,6 +3,8 @@ import {
   formatChassisInput,
   formatPlateInput,
   formatRenavamInput,
+  normalizeOdometer,
+  odometerToInput,
   toUpperTrimmed,
 } from './vehicle-format';
 
@@ -80,16 +82,42 @@ export function buildVehicleFormState(vehicle?: Vehicle | null): VehicleFormStat
       vehicle?.grossWeightKg != null ? String(vehicle.grossWeightKg) : '',
     tareKg: vehicle?.tareKg != null ? String(vehicle.tareKg) : '',
     axles: vehicle?.axles != null ? String(vehicle.axles) : '',
-    initialOdometerKm: String(vehicle?.initialOdometerKm ?? 0),
+    initialOdometerKm: odometerToInput(vehicle?.initialOdometerKm ?? 0),
     assetStatus: vehicle?.assetStatus ?? 'active',
     branchId: vehicle?.branchId ?? null,
     notes: vehicle?.notes ? toUpperTrimmed(vehicle.notes) : '',
   };
 }
 
+/**
+ * O hodômetro atual só vai no envio quando o usuário mudou o valor: sem mudança,
+ * o banco mantém o que tem (inclusive o que uma viagem gravou nesse meio tempo).
+ */
+function currentOdometerPayload(options: {
+  isEdit: boolean;
+  currentOdometerKm: string;
+  loadedOdometerKm?: number | null;
+}): {currentOdometerKm?: string | number} {
+  if (!options.isEdit) return {};
+  if (
+    options.loadedOdometerKm !== undefined &&
+    options.loadedOdometerKm !== null &&
+    normalizeOdometer(options.currentOdometerKm) ===
+      normalizeOdometer(options.loadedOdometerKm)
+  ) {
+    return {};
+  }
+  return {currentOdometerKm: options.currentOdometerKm || 0};
+}
+
 export function buildVehicleFormPayload(
   formData: VehicleFormState,
-  options: {isEdit: boolean; currentOdometerKm: string},
+  options: {
+    isEdit: boolean;
+    currentOdometerKm: string;
+    /** Hodômetro com que o formulário abriu. */
+    loadedOdometerKm?: number | null;
+  },
 ) {
   return {
     plate: formData.plate,
@@ -110,6 +138,6 @@ export function buildVehicleFormPayload(
     assetStatus: formData.assetStatus,
     branchId: formData.branchId,
     notes: formData.notes || null,
-    ...(options.isEdit ? {currentOdometerKm: options.currentOdometerKm || 0} : {}),
+    ...currentOdometerPayload(options),
   };
 }

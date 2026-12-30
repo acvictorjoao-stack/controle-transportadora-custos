@@ -17,6 +17,12 @@ const getTripByIdMock = vi.mocked(getTripById);
 function createBuilder(rows: Record<string, unknown>[], eqCalls?: Array<[string, unknown]>) {
   const api: Record<string, unknown> = {};
   const self = () => api;
+  // Só a consulta de viagens canceladas ou excluídas usa `.or`; aqui não há nenhuma.
+  let visible = rows;
+  api.or = vi.fn(() => {
+    visible = [];
+    return api;
+  });
   api.select = vi.fn(self);
   api.eq = vi.fn((column: string, value: unknown) => {
     eqCalls?.push([column, value]);
@@ -28,9 +34,9 @@ function createBuilder(rows: Record<string, unknown>[], eqCalls?: Array<[string,
   api.lte = vi.fn(self);
   api.order = vi.fn(self);
   api.range = vi.fn(async (from: number, to: number) => ({
-    data: rows.slice(from, to + 1),
+    data: visible.slice(from, to + 1),
     error: null,
-    count: rows.length,
+    count: visible.length,
   }));
   return api;
 }

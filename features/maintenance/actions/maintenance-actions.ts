@@ -3,6 +3,7 @@
 import {revalidatePath} from 'next/cache';
 
 import {ROUTES} from '@/constants/routes/paths';
+import {getFinancialIntegrationClient} from '@/features/financial/services/integration-client';
 import type {ActionResult} from '@/features/organization/shared/action-result';
 import {
   assertCompanyPermission,
@@ -110,6 +111,7 @@ export async function createMaintenanceRecordAction(
       resolved.data.companyId,
       parsed.data,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths();
     return {
@@ -149,6 +151,7 @@ export async function updateMaintenanceRecordAction(
       maintenanceRecordId,
       parsed.data,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths(maintenanceRecordId);
     return {
@@ -177,6 +180,7 @@ export async function deleteMaintenanceRecordAction(
       resolved.data.companyId,
       maintenanceRecordId,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths(maintenanceRecordId);
     return {success: true, data: undefined};
@@ -293,6 +297,7 @@ export async function createMaintenancePartAction(
       parsed.data,
       resolved.data.profileId,
       context,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths(parsed.data.maintenanceRecordId);
     return {success: true, data};
@@ -332,6 +337,7 @@ export async function updateMaintenancePartAction(
       partId,
       parsed.data,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths(maintenanceRecordId);
     return {success: true, data};
@@ -360,6 +366,7 @@ export async function deleteMaintenancePartAction(
       resolved.data.companyId,
       partId,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths(maintenanceRecordId);
     return {success: true, data: undefined};
@@ -397,6 +404,7 @@ export async function createMaintenanceServiceAction(
       parsed.data,
       resolved.data.profileId,
       context,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths(parsed.data.maintenanceRecordId);
     return {success: true, data};
@@ -436,6 +444,7 @@ export async function updateMaintenanceServiceAction(
       serviceId,
       parsed.data,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths(maintenanceRecordId);
     return {success: true, data};
@@ -464,6 +473,7 @@ export async function deleteMaintenanceServiceAction(
       resolved.data.companyId,
       serviceId,
       resolved.data.profileId,
+      {client: getFinancialIntegrationClient(supabase)},
     );
     revalidateMaintenancePaths(maintenanceRecordId);
     return {success: true, data: undefined};

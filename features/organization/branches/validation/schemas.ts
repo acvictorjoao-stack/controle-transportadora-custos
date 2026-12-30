@@ -5,7 +5,7 @@ import {digitsOnly} from '@/features/master/companies/utils/format';
 const optionalTaxIdSchema = z
   .string()
   .trim()
-  .optional()
+  .nullish()
   .transform((value) => {
     if (!value?.length) return null;
     const digits = digitsOnly(value);
@@ -32,12 +32,12 @@ export const createBranchSchema = z.object({
   addressStreet: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((v) => (v?.length ? v.toUpperCase() : null)),
   phone: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((v) => {
       if (!v?.length) return null;
       const digits = digitsOnly(v).slice(0, 11);
@@ -50,7 +50,7 @@ export const createBranchSchema = z.object({
   responsibleName: z
     .string()
     .trim()
-    .optional()
+    .nullish()
     .transform((v) => (v?.length ? v.toUpperCase() : null)),
   isHeadquarters: z.boolean().optional().default(false),
 });

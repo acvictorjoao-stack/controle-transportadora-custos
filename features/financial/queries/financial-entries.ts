@@ -26,6 +26,7 @@ import type {
   FinancialStats,
   PaginatedFinancialEntries,
 } from '../types';
+import {getPartialPaymentError} from '../utils/full-payment';
 import type {CreateFinancialEntryInput, UpdateFinancialEntryInput} from '../validation';
 import {todayCivilDate} from '@/lib/formatting/date';
 
@@ -442,6 +443,14 @@ export async function markFinancialEntryPaid(
   };
 
   if (options?.paidAmount != null) {
+    const entry = await getFinancialEntryById(supabase, companyId, entryId);
+    if (!entry) {
+      throw new Error('Lançamento não encontrado.');
+    }
+    const partialError = getPartialPaymentError(entry.amount, options.paidAmount);
+    if (partialError) {
+      throw new Error(partialError);
+    }
     payload.paid_amount = options.paidAmount;
   }
 
