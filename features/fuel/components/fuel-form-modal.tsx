@@ -7,6 +7,7 @@ import {FormField} from '@/components/master/shared/form-field';
 import {Modal} from '@/components/master/shared/modal';
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Button} from '@/components/ui/button';
+import {DecimalInput} from '@/components/ui/decimal-input';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {useToast} from '@/contexts/feedback/toast-context';
@@ -393,35 +394,29 @@ function FuelFormContent({
           />
         </FormField>
         <FormField label="Litros" htmlFor="fuel-liters" error={fieldErrors.quantityLiters}>
-          <Input
+          <DecimalInput
             id="fuel-liters"
-            type="number"
-            step="0.001"
-            min="0"
-            value={formData.quantityLiters || ''}
-            onChange={(e) => updateField('quantityLiters', Number(e.target.value))}
+            maxDecimals={3}
+            value={formData.quantityLiters || null}
+            onValueChange={(value) => updateField('quantityLiters', value ?? 0)}
             required
           />
         </FormField>
         <FormField label="Valor por litro" htmlFor="fuel-price" error={fieldErrors.pricePerLiter}>
-          <Input
+          <DecimalInput
             id="fuel-price"
-            type="number"
-            step="0.0001"
-            min="0"
-            value={formData.pricePerLiter ?? ''}
-            onChange={(e) => updateField('pricePerLiter', Number(e.target.value))}
+            maxDecimals={4}
+            value={formData.pricePerLiter}
+            onValueChange={(value) => updateField('pricePerLiter', value ?? 0)}
             required
           />
         </FormField>
         <FormField label="Valor total" htmlFor="fuel-total" error={fieldErrors.totalAmount}>
-          <Input
+          <DecimalInput
             id="fuel-total"
-            type="number"
-            step="0.01"
-            min="0"
-            value={formData.totalAmount ?? ''}
-            onChange={(e) => updateField('totalAmount', Number(e.target.value))}
+            maxDecimals={2}
+            value={formData.totalAmount}
+            onValueChange={(value) => updateField('totalAmount', value ?? 0)}
             required
           />
         </FormField>
@@ -453,15 +448,11 @@ function FuelFormContent({
           }}
         />
         <FormField label="Odômetro (km)" htmlFor="fuel-odometer" error={fieldErrors.odometerKm}>
-          <Input
+          <DecimalInput
             id="fuel-odometer"
-            type="number"
-            step="0.01"
-            min="0"
-            value={formData.odometerKm ?? ''}
-            onChange={(e) =>
-              updateField('odometerKm', e.target.value ? Number(e.target.value) : null)
-            }
+            maxDecimals={2}
+            value={formData.odometerKm ?? null}
+            onValueChange={(value) => updateField('odometerKm', value)}
           />
           <p className="text-xs text-muted-foreground">
             {lastFuelOdometerLoading

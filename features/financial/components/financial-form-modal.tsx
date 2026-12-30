@@ -7,6 +7,7 @@ import {FormField} from '@/components/master/shared/form-field';
 import {Modal} from '@/components/master/shared/modal';
 import {Alert, AlertDescription} from '@/components/ui/alert';
 import {Button} from '@/components/ui/button';
+import {DecimalInput} from '@/components/ui/decimal-input';
 import {Input} from '@/components/ui/input';
 import {Textarea} from '@/components/ui/textarea';
 import {useToast} from '@/contexts/feedback/toast-context';
@@ -238,13 +239,11 @@ function FinancialFormContent({
           </select>
         </FormField>
         <FormField label="Valor" htmlFor="financial-amount" error={fieldErrors.amount}>
-          <Input
+          <DecimalInput
             id="financial-amount"
-            type="number"
-            step="0.01"
-            min="0"
-            value={formData.amount || ''}
-            onChange={(e) => updateField('amount', Number(e.target.value))}
+            maxDecimals={2}
+            value={formData.amount || null}
+            onValueChange={(value) => updateField('amount', value ?? 0)}
             required
           />
         </FormField>
