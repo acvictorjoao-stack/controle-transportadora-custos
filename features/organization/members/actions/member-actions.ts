@@ -349,8 +349,9 @@ export async function createCompanyMemberAction(
       }
 
       const nowIso = new Date().toISOString();
+      // Gravado pelo servidor: permissão, role e Super Admin já conferidos acima.
       // company_id always from session — never from client payload.
-      const {error: memberError} = await supabase.from('company_members').insert({
+      const {error: memberError} = await admin.from('company_members').insert({
         company_id: companyId,
         profile_id: authUser.id,
         role_id: roleId,
