@@ -17,6 +17,15 @@ export function formatExecutiveKm(value: number): string {
   return `${value.toLocaleString('pt-BR', {maximumFractionDigits: 1})} km`;
 }
 
+/**
+ * Participação no faturamento, só para exibição.
+ * Sem faturamento positivo não há base e o percentual não aparece.
+ */
+export function shareOfRevenue(value: number, revenue: number): number | null {
+  if (!(revenue > 0)) return null;
+  return (value / revenue) * 100;
+}
+
 /** Sem viagens, receita nem custos no escopo, os KPIs operacionais exibem "—". */
 export function hasExecutiveOperationalData(kpis: ExecutiveDashboardKpis): boolean {
   return (

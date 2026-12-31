@@ -12,6 +12,10 @@ import {EXECUTIVE_OPEN_BALANCE_LABELS} from '@/features/organization/dashboard/u
 import type {ProfitabilityFinancingColumns} from '../queries/financing-cost-queries';
 import type {DashboardFinancingResult, DreFinancingResult} from '../queries/financing-dre-queries';
 import type {Cents} from '../utils/cents';
+import {
+  DASHBOARD_RESULT_AFTER_INTEREST_TITLE,
+  type DashboardResultAfterInterest,
+} from './dashboard-result';
 import {resultAfterFinancingCents} from './dre-financing';
 import {formatCents} from './format';
 
@@ -132,13 +136,25 @@ const INDICATOR_COLUMNS = [
 /**
  * Dashboard Executivo: os indicadores do card "Financiamentos" em duas seções
  * (posição atual e período). Sem contratos, nada muda; com falha, uma linha
- * avisa que os financiamentos ficaram de fora.
+ * avisa que os financiamentos ficaram de fora. Com `result`, soma o
+ * KPI "Resultado após juros", o mesmo do card da tela.
  */
 export function buildDashboardFinancingExport(
   data: DashboardFinancingResult | null,
   failed: boolean,
+  result?: DashboardResultAfterInterest | null,
 ): AnalyticsExportSupplement | null {
-  if (failed) return {sections: [noteSection('Financiamentos', NOTES.dashboardError)]};
+  const resultKpis = result
+    ? {
+        kpis: [
+          {
+            label: `${DASHBOARD_RESULT_AFTER_INTEREST_TITLE} (${[result.subtitle, ...result.notes].map((text) => text.replace(/\.$/, '')).join('; ')})`,
+            value: formatCents(result.valueCents),
+          },
+        ],
+      }
+    : {};
+  if (failed) return {...resultKpis, sections: [noteSection('Financiamentos', NOTES.dashboardError)]};
   if (!data || data.kind === 'none') return null;
 
   const {position, period} = data;
@@ -211,6 +227,7 @@ export function buildDashboardFinancingExport(
   }
 
   return {
+    ...resultKpis,
     sections: [
       {title: 'Financiamentos — posição atual (não muda com o período)', columns: INDICATOR_COLUMNS, rows: positionRows},
       {title: 'Financiamentos — no período', columns: INDICATOR_COLUMNS, rows: periodRows},

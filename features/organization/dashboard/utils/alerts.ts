@@ -32,6 +32,8 @@ export interface OperationalAlertItem {
   variant: OperationalAlertVariant;
   comparison?: OperationalAlertComparison;
   target?: OperationalAlertTarget;
+  /** Texto do atalho; sem ele, "Ver análise". */
+  actionLabel?: string;
 }
 
 function countDueToday(

@@ -1,15 +1,11 @@
 import type {ReactNode} from 'react';
 import {
-  ArrowUpRight,
   CreditCard,
   DollarSign,
-  Gauge,
   HandCoins,
   Percent,
   Receipt,
-  Route,
   TrendingUp,
-  Truck,
 } from 'lucide-react';
 
 import {Badge} from '@/components/ui/badge';
@@ -21,6 +17,7 @@ import {
   EXECUTIVE_OPEN_BALANCE_LABELS,
   formatExecutiveKm,
   hasExecutiveOperationalData,
+  shareOfRevenue,
 } from '../utils/executive-kpi-display';
 import {ExecutiveKpiCard, ExecutiveKpiIcon} from './executive-kpi-card';
 
@@ -34,6 +31,52 @@ export interface ExecutiveKpiGridProps {
    * claro o que o valor não inclui). Só o rótulo muda; o valor é o mesmo.
    */
   accountsPayableTitle?: string;
+  /**
+   * Card opcional ao lado do Lucro Operacional (integrações). Deve vir dentro de
+   * `ExecutiveKpiSupplementSlot`: com ele, a margem passa para dentro do Lucro;
+   * sem ele, a Margem Operacional continua como 4º card.
+   */
+  resultSupplement?: ReactNode;
+  /** Indicador opcional na faixa por KM (`ExecutiveKmIndicator`). */
+  kmSupplement?: ReactNode;
+}
+
+/**
+ * Lugar do card opcional na grade dos Financeiros. Ele ocupa o espaço da Margem,
+ * que só some quando este elemento está na tela (seletor :has).
+ */
+function ExecutiveKpiSupplementSlot({children}: {children: ReactNode}) {
+  return (
+    <div data-kpi-supplement="" className="min-w-0">
+      {children}
+    </div>
+  );
+}
+
+/** Item da faixa por KM. */
+function ExecutiveKmIndicator({
+  label,
+  value,
+  negative = false,
+}: {
+  label: string;
+  value: string;
+  negative?: boolean;
+}) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd
+        className={cn(
+          'mt-1 font-financial text-base font-semibold tracking-tight break-words sm:text-lg',
+          negative ? 'text-destructive' : 'text-foreground',
+        )}
+        data-financial="true"
+      >
+        {value}
+      </dd>
+    </div>
+  );
 }
 
 function formatPerKm(value: number | null, hasData: boolean): string {
@@ -110,6 +153,8 @@ function ExecutiveKpiGrid({
   kpis,
   className,
   accountsPayableTitle = EXECUTIVE_OPEN_BALANCE_LABELS.accountsPayableTitle,
+  resultSupplement = null,
+  kmSupplement = null,
 }: ExecutiveKpiGridProps) {
   const costsOnlyMode = kpis.costsOnlyMode;
   const hasOperationalData = hasExecutiveOperationalData(kpis);
@@ -133,7 +178,15 @@ function ExecutiveKpiGrid({
       ? '—'
       : formatPercent(kpis.operatingMarginPercent);
 
-  const gridClass = 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4';
+  const costsShare =
+    hasOperationalData && !costsOnlyMode ? shareOfRevenue(kpis.totalCosts, kpis.totalRevenue) : null;
+  const trips = `${kpis.completedTrips.toLocaleString('pt-BR')} ${kpis.completedTrips === 1 ? 'viagem' : 'viagens'}`;
+  const averagePerTrip = formatPerTrip(
+    costsOnlyMode ? null : kpis.revenuePerTrip,
+    hasOperationalData && !costsOnlyMode,
+  );
+  const tripsSummary =
+    averagePerTrip === '—' ? trips : `${trips} · média de ${averagePerTrip}`;
 
   return (
     <div className={cn('flex flex-col gap-6', className)}>
@@ -144,11 +197,13 @@ function ExecutiveKpiGrid({
       )}
 
       <KpiGroup title="Financeiros" hint="Resultado no período filtrado">
-        <div className={gridClass}>
+        <div className="group/financial grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <ExecutiveKpiCard
             title="Faturamento Total"
             value={revenueValue}
-            subtitle="receita bruta de fretes"
+            subtitle={
+              hasOperationalData ? tripsSummary : 'receita bruta de fretes'
+            }
             accent="primary"
             icon={<DollarSign aria-hidden />}
           />
@@ -156,9 +211,16 @@ function ExecutiveKpiGrid({
             title="Custos Totais"
             value={hasOperationalData ? formatCurrencyBr(kpis.totalCosts) : '—'}
             subtitle={
-              hasOperationalData
-                ? EXECUTIVE_OPEN_BALANCE_LABELS.costsSubtitle
-                : 'combustível, manutenção e demais custos'
+              hasOperationalData ? (
+                <>
+                  {costsShare == null ? null : (
+                    <span className="block">{formatPercent(costsShare)} do faturamento</span>
+                  )}
+                  {EXECUTIVE_OPEN_BALANCE_LABELS.costsSubtitle}
+                </>
+              ) : (
+                'combustível, manutenção e demais custos'
+              )
             }
             accent="muted"
             icon={<Receipt aria-hidden />}
@@ -167,14 +229,21 @@ function ExecutiveKpiGrid({
             title="Lucro Operacional"
             value={<span className={profitClass}>{profitValue}</span>}
             subtitle={
-              profitNegative
-                ? 'resultado líquido negativo'
-                : 'resultado líquido do período'
+              <>
+                <span className="group-has-[[data-kpi-supplement]]/financial:hidden">
+                  {profitNegative ? 'resultado líquido negativo' : 'resultado líquido do período'}
+                </span>
+                <span className="hidden group-has-[[data-kpi-supplement]]/financial:inline">
+                  {marginValue === '—' ? '' : `margem de ${marginValue} · `}antes dos juros e encargos
+                </span>
+              </>
             }
             accent={profitAccent}
             icon={<TrendingUp aria-hidden />}
           />
+          {resultSupplement}
           <ExecutiveKpiCard
+            className="group-has-[[data-kpi-supplement]]/financial:hidden"
             title="Margem Operacional"
             value={<span className={profitClass}>{marginValue}</span>}
             subtitle="lucro / faturamento"
@@ -185,57 +254,26 @@ function ExecutiveKpiGrid({
       </KpiGroup>
 
       <KpiGroup title="Operacionais" hint="Eficiência da operação no período filtrado">
-        <div className={gridClass}>
-          <ExecutiveKpiCard
-            size="md"
-            title="Total de Viagens"
-            value={
-              hasOperationalData
-                ? kpis.completedTrips.toLocaleString('pt-BR')
-                : '—'
-            }
-            subtitle={
-              hasOperationalData
-                ? formatExecutiveKm(kpis.totalKm)
-                : 'viagens concluídas'
-            }
-            accent="info"
-            icon={<Route aria-hidden />}
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 rounded-xl border border-border bg-card px-4 py-3.5 shadow-card sm:grid-cols-3 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none">
+          <ExecutiveKmIndicator
+            label="Faturamento por KM"
+            value={formatPerKm(costsOnlyMode ? null : kpis.revenuePerKm, hasOperationalData)}
           />
-          <ExecutiveKpiCard
-            size="md"
-            title="Custo por KM"
-            value={formatPerKm(
-              costsOnlyMode ? null : kpis.costPerKm,
-              hasOperationalData,
-            )}
-            subtitle="gasto médio por quilômetro"
-            accent="info"
-            icon={<Gauge aria-hidden />}
+          <ExecutiveKmIndicator
+            label="Custo por KM"
+            value={formatPerKm(costsOnlyMode ? null : kpis.costPerKm, hasOperationalData)}
           />
-          <ExecutiveKpiCard
-            size="md"
-            title="Faturamento por KM"
-            value={formatPerKm(
-              costsOnlyMode ? null : kpis.revenuePerKm,
-              hasOperationalData && !costsOnlyMode,
-            )}
-            subtitle="receita média por quilômetro"
-            accent="info"
-            icon={<ArrowUpRight aria-hidden />}
+          <ExecutiveKmIndicator
+            label="Sobra por KM"
+            value={formatPerKm(costsOnlyMode ? null : kpis.profitPerKm, hasOperationalData)}
+            negative={hasOperationalData && !costsOnlyMode && (kpis.profitPerKm ?? 0) < 0}
           />
-          <ExecutiveKpiCard
-            size="md"
-            title="Média por Viagem"
-            value={formatPerTrip(
-              costsOnlyMode ? null : kpis.revenuePerTrip,
-              hasOperationalData && !costsOnlyMode,
-            )}
-            subtitle="ticket médio de frete"
-            accent="info"
-            icon={<Truck aria-hidden />}
+          {kmSupplement}
+          <ExecutiveKmIndicator
+            label="KM rodados"
+            value={hasOperationalData ? formatExecutiveKm(kpis.totalKm) : '—'}
           />
-        </div>
+        </dl>
       </KpiGroup>
 
       <KpiGroup
@@ -266,4 +304,4 @@ function ExecutiveKpiGrid({
   );
 }
 
-export {ExecutiveKpiGrid};
+export {ExecutiveKmIndicator, ExecutiveKpiGrid, ExecutiveKpiSupplementSlot};

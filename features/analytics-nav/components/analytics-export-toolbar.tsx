@@ -1,9 +1,10 @@
 'use client';
 
-import {FileSpreadsheet, FileText, Link2, Share2} from 'lucide-react';
+import {Download, FileSpreadsheet, FileText, Link2, Share2} from 'lucide-react';
 import Link from 'next/link';
 import * as React from 'react';
 
+import {MenuButton, MenuButtonItem} from '@/components/common/menu-button';
 import {Button, buttonVariants} from '@/components/ui/button';
 import {useToast} from '@/contexts/feedback/toast-context';
 import {cn} from '@/lib/utils';
@@ -24,6 +25,8 @@ export interface AnalyticsExportToolbarProps {
   className?: string;
   /** Links de navegação cruzada extras (ex.: Abrir Rotas). */
   crossLinks?: Array<{label: string; href: string}>;
+  /** Dois botões: "Exportar" (Excel, PDF e copiar link) e "Compartilhar". */
+  compact?: boolean;
 }
 
 function AnalyticsExportToolbar({
@@ -33,6 +36,7 @@ function AnalyticsExportToolbar({
   payload,
   className,
   crossLinks = [],
+  compact = false,
 }: AnalyticsExportToolbarProps) {
   const toast = useToast();
   const [sharing, setSharing] = React.useState(false);
@@ -67,6 +71,51 @@ function AnalyticsExportToolbar({
     }
   };
 
+  const handleExcel = () => {
+    exportAnalyticsExcel(payload, filenameBase).catch(() => {
+      toast.error('Não foi possível gerar o arquivo Excel');
+    });
+  };
+
+  const handleCopyLink = async () => {
+    const ok = await copyShareableAnalyticsUrl(shareUrl);
+    if (ok) toast.success('URL copiada');
+    else toast.error('Falha ao copiar URL');
+  };
+
+  if (compact) {
+    return (
+      <div className={cn('flex items-center gap-2', className)}>
+        <MenuButton
+          className={buttonVariants({variant: 'outline', size: 'sm'})}
+          label={
+            <>
+              <Download className="size-4" aria-hidden />
+              Exportar
+            </>
+          }
+        >
+          <MenuButtonItem onClick={handleExcel}>
+            <FileSpreadsheet aria-hidden />
+            Excel
+          </MenuButtonItem>
+          <MenuButtonItem onClick={() => exportAnalyticsPdf(payload, filenameBase)}>
+            <FileText aria-hidden />
+            PDF
+          </MenuButtonItem>
+          <MenuButtonItem onClick={handleCopyLink}>
+            <Link2 aria-hidden />
+            Copiar link
+          </MenuButtonItem>
+        </MenuButton>
+        <Button type="button" variant="outline" size="sm" onClick={handleShare} disabled={sharing}>
+          <Share2 className="size-4" aria-hidden />
+          Compartilhar
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
@@ -91,11 +140,7 @@ function AnalyticsExportToolbar({
           type="button"
           variant="outline"
           size="sm"
-          onClick={() => {
-            exportAnalyticsExcel(payload, filenameBase).catch(() => {
-              toast.error('Não foi possível gerar o arquivo Excel');
-            });
-          }}
+          onClick={handleExcel}
         >
           <FileSpreadsheet className="size-4" />
           Excel
@@ -123,11 +168,7 @@ function AnalyticsExportToolbar({
           type="button"
           variant="ghost"
           size="sm"
-          onClick={async () => {
-            const ok = await copyShareableAnalyticsUrl(shareUrl);
-            if (ok) toast.success('URL copiada');
-            else toast.error('Falha ao copiar URL');
-          }}
+          onClick={handleCopyLink}
           aria-label="Copiar link"
         >
           <Link2 className="size-4" />

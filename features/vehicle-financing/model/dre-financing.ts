@@ -344,6 +344,8 @@ export interface DashboardFinancingPeriod {
   fleetCostSharePercent: number | null;
   partialMonths: boolean;
   includesUnallocated: boolean;
+  /** Parcelas sem composição no período: juros não calculados (aviso no Resultado após juros). */
+  unknownComposition: DreFinancingFigures['unknownComposition'];
 }
 
 export function buildDashboardFinancingPeriod(
@@ -362,6 +364,7 @@ export function buildDashboardFinancingPeriod(
     fleetCostSharePercent: denominator > 0 ? (dre.financialCostCents / denominator) * 100 : null,
     partialMonths: dre.partialMonths,
     includesUnallocated: dre.includesUnallocated,
+    unknownComposition: dre.unknownComposition,
   };
 }
 

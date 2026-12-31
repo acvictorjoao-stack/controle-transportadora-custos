@@ -17,7 +17,9 @@ describe('ExecutiveKpiGrid copy contract', () => {
     expect(componentSource).toContain('Custos Totais');
     expect(componentSource).toContain('Custo por KM');
     expect(componentSource).toContain('Faturamento por KM');
-    expect(componentSource).toContain('Média por Viagem');
+    // Viagens e média ficam no card de Faturamento; a sobra, na faixa por KM.
+    expect(componentSource).toContain('· média de ${averagePerTrip}');
+    expect(componentSource).toContain('Sobra por KM');
     expect(componentSource).toContain('Posição financeira da empresa');
     expect(componentSource).toContain(
       'Saldo em aberto • empresa inteira • independente dos filtros',

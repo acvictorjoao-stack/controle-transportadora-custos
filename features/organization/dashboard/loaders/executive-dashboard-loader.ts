@@ -54,6 +54,7 @@ export interface ExecutiveDashboardKpis {
   /** Espelhados de `dre.indicators` — só apresentação; fórmulas permanecem na DRE. */
   costPerKm: number | null;
   revenuePerKm: number | null;
+  profitPerKm: number | null;
   revenuePerTrip: number | null;
   accountsPayable: number;
   accountsReceivable: number;
@@ -97,6 +98,7 @@ export function buildExecutiveDashboardKpis(
     completedTrips: dre.indicators.tripCount,
     costPerKm: dre.indicators.costPerKm,
     revenuePerKm: dre.indicators.revenuePerKm,
+    profitPerKm: dre.indicators.profitPerKm,
     revenuePerTrip: dre.indicators.revenuePerTrip,
     accountsPayable: financial.contasAPagar.total,
     accountsReceivable: financial.contasAReceber.total,

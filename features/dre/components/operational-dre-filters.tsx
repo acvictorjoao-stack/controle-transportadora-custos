@@ -1,9 +1,10 @@
 'use client';
 
-import {ChevronDown, ListFilter} from 'lucide-react';
+import {ListFilter} from 'lucide-react';
 import {useRouter} from 'next/navigation';
 import * as React from 'react';
 
+import {MenuButton, MenuButtonItem} from '@/components/common/menu-button';
 import {Button} from '@/components/ui/button';
 import {ROUTES} from '@/constants/routes/paths';
 import {VEHICLE_NATIVE_SELECT_CLASS} from '@/features/vehicles/utils/form-styles';
@@ -12,6 +13,7 @@ import {scheduleQueryUrlSync} from '@/lib/navigation/sync-query-url';
 
 import type {OperationalDreFilterOptions, OperationalDreFilters} from '../types';
 import {
+  MAIN_ANALYTICS_PERIOD_PRESETS,
   NAMED_ANALYTICS_PERIOD_PRESETS,
   buildOperationalDreUrl,
   matchNamedPeriodPreset,
@@ -26,10 +28,26 @@ export interface OperationalDreFiltersProps {
   /** Presets nomeados (Dashboard Executivo). DRE/Rentabilidade permanecem só com de/ate. */
   showNamedPeriodPresets?: boolean;
   /**
-   * `executive`: área visual única com pills de período e grade rotulada.
+   * `executive`: cabeçalho compacto (título, período e botões) e filtros rotulados abaixo.
    * `default`: grade simples (DRE / Rentabilidade).
    */
   variant?: 'default' | 'executive';
+  /** Só no `executive`: título à esquerda dos períodos. */
+  heading?: React.ReactNode;
+  /** Só no `executive`: botões depois de "Filtros" (exportar, compartilhar). */
+  actions?: React.ReactNode;
+}
+
+/** Texto curto para caber no cabeçalho; o nome completo vai no aria-label. */
+const SHORT_PRESET_LABELS: Record<string, string> = {'30d': '30 dias', '90d': '90 dias'};
+
+function periodSegmentClass(active: boolean): string {
+  return cn(
+    'inline-flex h-7 flex-auto cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-xs whitespace-nowrap outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/50 sm:flex-none sm:px-3',
+    active
+      ? 'bg-card font-semibold text-foreground shadow-sm ring-1 ring-border'
+      : 'font-medium text-muted-foreground hover:text-foreground',
+  );
 }
 
 function hasActiveDetailedFilters(filters: OperationalDreFilters): boolean {
@@ -68,8 +86,11 @@ function OperationalDreFiltersBar({
   basePath = ROUTES.dashboardDre,
   showNamedPeriodPresets = false,
   variant = 'default',
+  heading,
+  actions,
 }: OperationalDreFiltersProps) {
   const router = useRouter();
+  const dateFromRef = React.useRef<HTMLInputElement>(null);
   const [filters, setFilters] = React.useState(initialFilters);
   const namedPreset = matchNamedPeriodPreset(filters);
   const isExecutive = variant === 'executive';
@@ -88,6 +109,8 @@ function OperationalDreFiltersBar({
   const applyNamedPreset = (value: string) => {
     if (value === 'personalizado') {
       setDetailsOpen(true);
+      // Leva direto às datas, que ficam no fim dos filtros.
+      requestAnimationFrame(() => dateFromRef.current?.focus());
       return;
     }
     const range = resolveNamedPeriodRange(value);
@@ -99,46 +122,59 @@ function OperationalDreFiltersBar({
     }));
   };
 
+  const otherPresets = NAMED_ANALYTICS_PERIOD_PRESETS.filter(
+    (preset) => !MAIN_ANALYTICS_PERIOD_PRESETS.includes(preset.id),
+  );
+  const activeOther = otherPresets.find((preset) => preset.id === namedPreset);
+  const isCustom = namedPreset === 'personalizado';
+  const otherLabel = isCustom
+    ? 'Personalizado'
+    : activeOther
+      ? (SHORT_PRESET_LABELS[activeOther.id] ?? activeOther.label)
+      : 'Outro';
+
   const periodSelect = showNamedPeriodPresets ? (
     isExecutive ? (
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
-        <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-          Período
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {NAMED_ANALYTICS_PERIOD_PRESETS.map((preset) => {
-            const active = namedPreset === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => applyNamedPreset(preset.id)}
-                className={cn(
-                  'inline-flex h-8 cursor-pointer items-center rounded-lg border px-3 text-xs font-medium transition-colors',
-                  active
-                    ? 'border-primary bg-primary text-primary-foreground'
-                    : 'border-input bg-card text-foreground hover:bg-muted',
-                )}
-                aria-pressed={active}
-              >
-                {preset.label}
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className={cn(
-              'inline-flex h-8 cursor-pointer items-center rounded-lg border px-3 text-xs font-medium transition-colors',
-              namedPreset === 'personalizado'
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-input bg-card text-foreground hover:bg-muted',
-            )}
-            aria-pressed={namedPreset === 'personalizado'}
-            onClick={() => applyNamedPreset('personalizado')}
-          >
+      <div
+        role="group"
+        aria-label="Período"
+        className="flex w-full items-center gap-0.5 rounded-lg bg-secondary p-0.5 sm:w-auto"
+      >
+        {NAMED_ANALYTICS_PERIOD_PRESETS.filter((preset) =>
+          MAIN_ANALYTICS_PERIOD_PRESETS.includes(preset.id),
+        ).map((preset) => {
+          const active = namedPreset === preset.id;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              onClick={() => applyNamedPreset(preset.id)}
+              className={periodSegmentClass(active)}
+              aria-pressed={active}
+              aria-label={preset.label}
+            >
+              {SHORT_PRESET_LABELS[preset.id] ?? preset.label}
+            </button>
+          );
+        })}
+        <MenuButton
+          label={otherLabel}
+          ariaLabel={otherLabel === 'Outro' ? 'Outro período' : `Outro período: ${otherLabel}`}
+          className={periodSegmentClass(isCustom || Boolean(activeOther))}
+        >
+          {otherPresets.map((preset) => (
+            <MenuButtonItem
+              key={preset.id}
+              selected={namedPreset === preset.id}
+              onClick={() => applyNamedPreset(preset.id)}
+            >
+              {preset.label}
+            </MenuButtonItem>
+          ))}
+          <MenuButtonItem selected={isCustom} onClick={() => applyNamedPreset('personalizado')}>
             Personalizado
-          </button>
-        </div>
+          </MenuButtonItem>
+        </MenuButton>
       </div>
     ) : (
       <select
@@ -279,6 +315,7 @@ function OperationalDreFiltersBar({
 
   const dateFromInput = (
     <input
+      ref={dateFromRef}
       type="date"
       value={filters.dateFrom ?? ''}
       onChange={(e) =>
@@ -309,49 +346,42 @@ function OperationalDreFiltersBar({
 
   if (isExecutive) {
     return (
-      <div className="rounded-xl border border-border bg-card p-4 shadow-card">
-        <div className="flex flex-col gap-0">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+          {heading}
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {periodSelect}
             <Button
               type="button"
               variant={detailsOpen ? 'secondary' : 'outline'}
               size="sm"
-              className="shrink-0 self-start sm:mt-5"
+              aria-label="Filtros detalhados"
               aria-expanded={detailsOpen}
               aria-controls="executive-detailed-filters"
               onClick={() => setDetailsOpen((open) => !open)}
             >
               <ListFilter className="size-4" aria-hidden />
-              Filtros Detalhados
-              <ChevronDown
-                className={cn(
-                  'size-4 transition-transform',
-                  detailsOpen && 'rotate-180',
-                )}
-                aria-hidden
-              />
+              Filtros
             </Button>
+            {actions}
           </div>
-
-          {detailsOpen ? (
-            <div
-              id="executive-detailed-filters"
-              className="mt-4 border-t border-border pt-4"
-            >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                <FilterField label="Filial">{branchSelect}</FilterField>
-                <FilterField label="Cliente">{customerSelect}</FilterField>
-                <FilterField label="Rota">{routeSelect}</FilterField>
-                <FilterField label="Veículo">{vehicleSelect}</FilterField>
-                <FilterField label="Motorista">{driverSelect}</FilterField>
-                <FilterField label="Centro de Custo">{costCenterSelect}</FilterField>
-                <FilterField label="Período inicial">{dateFromInput}</FilterField>
-                <FilterField label="Período final">{dateToInput}</FilterField>
-              </div>
-            </div>
-          ) : null}
         </div>
+
+        {detailsOpen ? (
+          <div
+            id="executive-detailed-filters"
+            className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-card p-4 shadow-card sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+          >
+            <FilterField label="Filial">{branchSelect}</FilterField>
+            <FilterField label="Cliente">{customerSelect}</FilterField>
+            <FilterField label="Rota">{routeSelect}</FilterField>
+            <FilterField label="Veículo">{vehicleSelect}</FilterField>
+            <FilterField label="Motorista">{driverSelect}</FilterField>
+            <FilterField label="Centro de Custo">{costCenterSelect}</FilterField>
+            <FilterField label="Período inicial">{dateFromInput}</FilterField>
+            <FilterField label="Período final">{dateToInput}</FilterField>
+          </div>
+        ) : null}
       </div>
     );
   }

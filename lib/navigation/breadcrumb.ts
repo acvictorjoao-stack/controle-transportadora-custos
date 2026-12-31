@@ -96,6 +96,12 @@ export function buildBreadcrumbs(pathname: string): BreadcrumbItem[] {
     });
   }
 
+  // A raiz do Dashboard é a Visão Geral; o caminho mostra os dois nomes.
+  if (pathname === ROUTES.dashboard) {
+    crumbs[crumbs.length - 1].href = ROUTES.dashboard;
+    crumbs.push({label: 'Visão Geral'});
+  }
+
   return crumbs;
 }
 

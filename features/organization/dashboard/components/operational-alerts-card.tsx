@@ -20,7 +20,7 @@ import type {
 } from '../utils/alerts';
 
 /** Criticidade exibida para cada variante, da mais grave para a mais leve. */
-const SEVERITY: Record<
+export const ALERT_SEVERITY: Record<
   OperationalAlertVariant,
   {order: number; label: string; plural: string; Icon: typeof Info; row: string; icon: string; chip: string}
 > = {
@@ -57,9 +57,11 @@ export interface OperationalAlertsCardProps {
   alerts: OperationalAlertItem[];
   /** Filtros do dashboard, repassados aos atalhos de análise. */
   filters?: SharedAnalyticsFilters;
+  /** Quantos alertas já estão na faixa do topo (não se repetem aqui). */
+  shownAbove?: number;
 }
 
-function targetHref(
+export function alertTargetHref(
   target: OperationalAlertTarget | undefined,
   filters: SharedAnalyticsFilters,
 ): string | null {
@@ -73,17 +75,21 @@ function targetHref(
   });
 }
 
-function OperationalAlertsCard({alerts, filters = {}}: OperationalAlertsCardProps) {
+function OperationalAlertsCard({
+  alerts,
+  filters = {},
+  shownAbove = 0,
+}: OperationalAlertsCardProps) {
   const sorted = alerts
     .map((alert, index) => ({alert, index}))
     .sort(
       (a, b) =>
-        SEVERITY[a.alert.variant].order - SEVERITY[b.alert.variant].order ||
+        ALERT_SEVERITY[a.alert.variant].order - ALERT_SEVERITY[b.alert.variant].order ||
         a.index - b.index,
     )
     .map(({alert}) => alert);
 
-  const counts = (Object.keys(SEVERITY) as OperationalAlertVariant[])
+  const counts = (Object.keys(ALERT_SEVERITY) as OperationalAlertVariant[])
     .map((variant) => ({
       variant,
       count: alerts.filter((alert) => alert.variant === variant).length,
@@ -94,7 +100,7 @@ function OperationalAlertsCard({alerts, filters = {}}: OperationalAlertsCardProp
     <Card className="gap-4 py-5">
       <CardHeader className="px-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Alertas Inteligentes</CardTitle>
+          <CardTitle>{shownAbove > 0 ? 'Outros Alertas' : 'Alertas Inteligentes'}</CardTitle>
           {counts.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
               {counts.map(({variant, count}) => (
@@ -102,30 +108,36 @@ function OperationalAlertsCard({alerts, filters = {}}: OperationalAlertsCardProp
                   key={variant}
                   className={cn(
                     'rounded-md px-2 py-0.5 text-[11px] font-semibold',
-                    SEVERITY[variant].chip,
+                    ALERT_SEVERITY[variant].chip,
                   )}
                 >
                   {count}{' '}
                   {count === 1
-                    ? SEVERITY[variant].label.toLowerCase()
-                    : SEVERITY[variant].plural}
+                    ? ALERT_SEVERITY[variant].label.toLowerCase()
+                    : ALERT_SEVERITY[variant].plural}
                 </span>
               ))}
             </div>
           ) : null}
         </div>
-        <CardDescription>Sinais para tomada de decisão, do mais crítico ao informativo</CardDescription>
+        <CardDescription>
+          {shownAbove > 0
+            ? 'Os alertas prioritários estão no topo da página'
+            : 'Sinais para tomada de decisão, do mais crítico ao informativo'}
+        </CardDescription>
       </CardHeader>
       <CardContent className="px-5">
         {sorted.length === 0 ? (
           <p className="rounded-lg bg-muted/40 px-3 py-2.5 text-sm text-muted-foreground">
-            Nenhum alerta operacional no momento.
+            {shownAbove > 0
+              ? 'Nenhum outro alerta no momento.'
+              : 'Nenhum alerta operacional no momento.'}
           </p>
         ) : (
           <ul className="flex flex-col gap-2">
             {sorted.map((alert) => {
-              const severity = SEVERITY[alert.variant];
-              const href = targetHref(alert.target, filters);
+              const severity = ALERT_SEVERITY[alert.variant];
+              const href = alertTargetHref(alert.target, filters);
               const change = alert.comparison?.changePercent ?? null;
               return (
                 <li

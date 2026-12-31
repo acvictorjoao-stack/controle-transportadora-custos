@@ -12,10 +12,12 @@ import {cn} from '@/lib/utils';
 
 export interface AppShellProps {
   children: React.ReactNode;
+  /** Extra no cabeçalho, antes do tema e das notificações. */
+  headerActions?: React.ReactNode;
   className?: string;
 }
 
-function AppShell({children, className}: AppShellProps) {
+function AppShell({children, headerActions, className}: AppShellProps) {
   const pathname = usePathname();
   const hideSidebar = isHomePortalPath(pathname);
 
@@ -29,7 +31,7 @@ function AppShell({children, className}: AppShellProps) {
         <TopProgress />
         {!hideSidebar && <Sidebar />}
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <AppHeader portalMode={hideSidebar} />
+          <AppHeader portalMode={hideSidebar} actions={headerActions} />
           {children}
         </div>
       </div>
