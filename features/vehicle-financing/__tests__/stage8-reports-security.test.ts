@@ -184,6 +184,7 @@ const PERIOD: DashboardFinancingPeriod = {
   fleetCostSharePercent: 4.5,
   partialMonths: false,
   includesUnallocated: true,
+  unknownComposition: {count: 0, cents: 0},
 };
 
 describe('Dashboard Executivo: indicadores de financiamento na exportação', () => {

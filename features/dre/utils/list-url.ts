@@ -22,6 +22,14 @@ export const NAMED_ANALYTICS_PERIOD_PRESETS = [
   {id: 'este-ano', label: 'Este ano'},
 ] as const;
 
+/** Períodos visíveis no cabeçalho do Dashboard Executivo; os demais ficam em "Outro". */
+export const MAIN_ANALYTICS_PERIOD_PRESETS: readonly string[] = [
+  'hoje',
+  'este-mes',
+  '90d',
+  'este-ano',
+];
+
 export type NamedAnalyticsPeriodPresetId =
   (typeof NAMED_ANALYTICS_PERIOD_PRESETS)[number]['id'];
 

@@ -1,3 +1,5 @@
+import type {ReactNode} from 'react';
+
 import {
   Card,
   CardContent,
@@ -8,6 +10,9 @@ import {
 import {formatCurrencyBr, formatPercent} from '@/features/financial/utils/financial-format';
 import {cn} from '@/lib/utils';
 
+import {shareOfRevenue} from '../utils/executive-kpi-display';
+import {ExecutiveCascadeChart} from './executive-cascade-chart';
+
 export interface ExecutivePeriodSnapshotProps {
   revenue: number;
   costs: number;
@@ -16,6 +21,8 @@ export interface ExecutivePeriodSnapshotProps {
   marginPercent?: number | null;
   costsOnlyMode?: boolean;
   hasOperationalData?: boolean;
+  /** Gráfico com etapas extras (integrações); o padrão vai do faturamento ao lucro. */
+  chart?: ReactNode;
   className?: string;
 }
 
@@ -31,15 +38,6 @@ interface SnapshotSeries {
 }
 
 /**
- * Participação das despesas no faturamento, só para exibição.
- * Sem faturamento positivo não há base e o percentual não aparece.
- */
-function shareOfRevenue(value: number, revenue: number): number | null {
-  if (!(revenue > 0)) return null;
-  return (value / revenue) * 100;
-}
-
-/**
  * Comparativo visual do período já carregado (sem consultas extras).
  * Valores e margem chegam prontos do loader; aqui só se desenha.
  */
@@ -50,11 +48,11 @@ function ExecutivePeriodSnapshot({
   marginPercent = null,
   costsOnlyMode = false,
   hasOperationalData = true,
+  chart,
   className,
 }: ExecutivePeriodSnapshotProps) {
   const profitValue = profit ?? 0;
   const loss = profitValue < 0;
-  const max = Math.max(1, Math.abs(revenue), Math.abs(costs), Math.abs(profitValue));
 
   const series: SnapshotSeries[] = [
     {
@@ -90,7 +88,7 @@ function ExecutivePeriodSnapshot({
       <CardHeader>
         <CardTitle>Faturamento × Despesas</CardTitle>
         <CardDescription>
-          Receita, custos e resultado do período selecionado, na mesma escala.
+          Do faturamento ao resultado do período selecionado, na mesma escala.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -130,34 +128,7 @@ function ExecutivePeriodSnapshot({
               ))}
             </dl>
 
-            <div
-              className="flex flex-col gap-2.5"
-              role="img"
-              aria-label={`Comparativo do período. Faturamento ${formatCurrencyBr(revenue)}, despesas ${formatCurrencyBr(costs)}, ${loss ? 'prejuízo' : 'lucro'} ${formatCurrencyBr(profitValue)}.`}
-            >
-              {series.map((item) => {
-                const width = Math.max(0.75, (Math.abs(item.value) / max) * 100);
-                return (
-                  <div
-                    key={item.key}
-                    className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-3"
-                  >
-                    <span className="truncate text-xs font-medium text-muted-foreground">
-                      {item.label}
-                    </span>
-                    <div className="h-2.5 rounded-r-[4px] bg-muted/40">
-                      <div
-                        className={cn('h-full rounded-r-[4px] transition-[width]', item.swatch)}
-                        style={{width: `${width}%`}}
-                        title={`${item.label}: ${formatCurrencyBr(item.value)}${
-                          item.share == null ? '' : ` (${formatPercent(item.share)} ${item.shareLabel})`
-                        }`}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            {chart ?? <ExecutiveCascadeChart revenue={revenue} costs={costs} profit={profitValue} />}
           </div>
         )}
       </CardContent>

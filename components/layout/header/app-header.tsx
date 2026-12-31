@@ -1,6 +1,7 @@
 'use client';
 
 import {Menu} from 'lucide-react';
+import type {ReactNode} from 'react';
 
 import {Breadcrumb} from '@/components/layout/breadcrumb/breadcrumb';
 import {HeaderLogo} from '@/components/layout/header/header-logo';
@@ -17,9 +18,11 @@ export interface AppHeaderProps {
   className?: string;
   /** Home portal: sem hamburger/breadcrumb; logo sempre visível. */
   portalMode?: boolean;
+  /** Extra antes do tema e das notificações (ex.: botão Master). */
+  actions?: ReactNode;
 }
 
-function AppHeader({className, portalMode = false}: AppHeaderProps) {
+function AppHeader({className, portalMode = false, actions}: AppHeaderProps) {
   const {toggleMobile} = useSidebar();
   const isMobile = useIsMobile();
 
@@ -33,7 +36,8 @@ function AppHeader({className, portalMode = false}: AppHeaderProps) {
     >
       {portalMode ? (
         <div className="flex shrink-0 items-center">
-          <HeaderLogo />
+          {/* Com o botão Master, o celular só tem espaço para o símbolo. */}
+          <HeaderLogo className={actions ? 'max-sm:[&>span]:hidden' : undefined} />
         </div>
       ) : (
         <div className="flex items-center gap-3 lg:hidden">
@@ -65,6 +69,7 @@ function AppHeader({className, portalMode = false}: AppHeaderProps) {
       </div>
 
       <div className="ml-auto flex items-center gap-1">
+        {actions}
         <HeaderThemeToggle />
         <HeaderNotifications />
         <HeaderUserMenu />
