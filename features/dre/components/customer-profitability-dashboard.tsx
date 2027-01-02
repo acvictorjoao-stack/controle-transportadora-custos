@@ -52,7 +52,6 @@ import {OperationalDreCostsOnlyBanner} from './operational-dre-costs-only-banner
 import {ProfitabilityDataNotes} from './profitability-data-notes';
 import {resolveAttributedCostsCard} from '../utils/ranking-coverage';
 import {OperationalDreCustomerCosts} from './operational-dre-customer-costs';
-import {OperationalDreFiltersBar} from './operational-dre-filters';
 import dynamic from 'next/dynamic';
 import {Skeleton} from '@/components/ui/skeleton';
 
@@ -303,18 +302,13 @@ function CustomerProfitabilityDashboard({
       exportPayload={exportPayload}
       insights={insights}
       crossLinks={crossLinks}
+      filterOptions={filterOptions}
     >
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-
-      <OperationalDreFiltersBar
-        options={filterOptions}
-        initialFilters={initialFilters}
-        basePath={ROUTES.dashboardRentabilidadeClientes}
-      />
 
       <OperationalDreCompetenceDisclaimer />
 

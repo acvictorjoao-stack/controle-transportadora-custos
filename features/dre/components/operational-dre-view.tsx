@@ -134,35 +134,43 @@ function OperationalDreView({
   ];
 
   return (
-    <Section
-      title="DRE Operacional"
-      description="Consolidação de receitas e custos da operação no período filtrado."
-    >
+    <Section>
       <div className="flex flex-col gap-6">
+        <OperationalDreFiltersBar
+          options={filterOptions}
+          initialFilters={initialFilters}
+          basePath={ROUTES.dashboardDre}
+          allowAllPeriod
+          heading={
+            <div className="space-y-1">
+              <h2 className="text-lg font-semibold tracking-tight">DRE Operacional</h2>
+              <p className="text-sm text-muted-foreground">
+                Consolidação de receitas e custos da operação no período filtrado.
+              </p>
+            </div>
+          }
+          actions={
+            <AnalyticsExportToolbar
+              compact
+              filters={initialFilters}
+              basePath={ROUTES.dashboardDre}
+              filenameBase={operationalDreExportFilenameBase(initialFilters)}
+              payload={buildOperationalDreExportPayload({
+                data,
+                byRoute,
+                filters: initialFilters,
+                filterOptions,
+                supplement: exportSupplement,
+              })}
+            />
+          }
+        />
+
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-
-        <AnalyticsExportToolbar
-          filters={initialFilters}
-          basePath={ROUTES.dashboardDre}
-          filenameBase={operationalDreExportFilenameBase(initialFilters)}
-          payload={buildOperationalDreExportPayload({
-            data,
-            byRoute,
-            filters: initialFilters,
-            filterOptions,
-            supplement: exportSupplement,
-          })}
-        />
-
-        <OperationalDreFiltersBar
-          options={filterOptions}
-          initialFilters={initialFilters}
-          basePath={ROUTES.dashboardDre}
-        />
 
         <OperationalDreCompetenceDisclaimer />
 

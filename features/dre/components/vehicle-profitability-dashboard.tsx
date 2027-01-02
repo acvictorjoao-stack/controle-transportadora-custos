@@ -41,7 +41,6 @@ import {OperationalDreCostAllocationDisclaimer} from './operational-dre-cost-all
 import {OperationalDreCostsOnlyBanner} from './operational-dre-costs-only-banner';
 import {ProfitabilityDataNotes} from './profitability-data-notes';
 import {resolveAttributedCostsCard} from '../utils/ranking-coverage';
-import {OperationalDreFiltersBar} from './operational-dre-filters';
 import {OperationalDreVehicleCosts} from './operational-dre-vehicle-costs';
 import type {PeriodChartPoint} from './revenue-cost-profit-chart';
 import {VehicleHighlightCard} from './vehicle-highlight-card';
@@ -269,18 +268,13 @@ function VehicleProfitabilityDashboard({
       exportPayload={exportPayload}
       insights={insights}
       crossLinks={crossLinks}
+      filterOptions={filterOptions}
     >
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-
-      <OperationalDreFiltersBar
-        options={filterOptions}
-        initialFilters={initialFilters}
-        basePath={ROUTES.dashboardRentabilidadeVeiculos}
-      />
 
       <OperationalDreCompetenceDisclaimer />
 

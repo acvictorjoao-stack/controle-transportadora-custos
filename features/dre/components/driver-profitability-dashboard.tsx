@@ -44,7 +44,6 @@ import {OperationalDreCostsOnlyBanner} from './operational-dre-costs-only-banner
 import {ProfitabilityDataNotes} from './profitability-data-notes';
 import {resolveAttributedCostsCard} from '../utils/ranking-coverage';
 import {OperationalDreDriverCosts} from './operational-dre-driver-costs';
-import {OperationalDreFiltersBar} from './operational-dre-filters';
 import type {PeriodChartPoint} from './revenue-cost-profit-chart';
 
 const DimensionBarChart = dynamic(
@@ -313,18 +312,13 @@ function DriverProfitabilityDashboard({
       exportPayload={exportPayload}
       insights={insights}
       crossLinks={crossLinks}
+      filterOptions={filterOptions}
     >
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-
-      <OperationalDreFiltersBar
-        options={filterOptions}
-        initialFilters={initialFilters}
-        basePath={ROUTES.dashboardRentabilidadeMotoristas}
-      />
 
       <OperationalDreCompetenceDisclaimer />
 

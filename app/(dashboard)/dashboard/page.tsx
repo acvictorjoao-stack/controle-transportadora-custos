@@ -39,7 +39,6 @@ import {
   executiveDashboardExportFilenameBase,
 } from '@/features/organization/dashboard/utils/export-payload';
 import {
-  formatEntityFilterSummary,
   formatPeriodRangeLabel,
   resolveExecutiveDashboardFilters,
   type ExecutiveDashboardSearchParams,
@@ -315,7 +314,6 @@ export default async function DashboardPage({searchParams}: DashboardPageProps) 
   const branches = showOnboarding
     ? await listBranches(supabase, {companyId})
     : null;
-  const entitySummary = formatEntityFilterSummary(core.period, filterOptions);
   const hasOperationalData = hasExecutiveOperationalData(core.kpis);
 
   return (
@@ -335,8 +333,6 @@ export default async function DashboardPage({searchParams}: DashboardPageProps) 
               options={filterOptions}
               initialFilters={core.period}
               basePath={ROUTES.dashboard}
-              showNamedPeriodPresets
-              variant="executive"
               heading={
                 <PageHeader
                   title="Dashboard Executivo"
@@ -363,9 +359,6 @@ export default async function DashboardPage({searchParams}: DashboardPageProps) 
                 )
               }
             />
-            {entitySummary ? (
-              <p className="text-xs text-muted-foreground">{entitySummary}</p>
-            ) : null}
             <OperationalDreCostsOnlyBanner active={core.kpis.costsOnlyMode} />
           </div>
 

@@ -29,6 +29,23 @@ export interface AnalyticsExportToolbarProps {
   compact?: boolean;
 }
 
+/** Atalhos para as outras análises, com os mesmos filtros. */
+function AnalyticsCrossLinks({links}: {links: Array<{label: string; href: string}>}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {links.map((link) => (
+        <Link
+          key={link.href + link.label}
+          href={link.href}
+          className={cn(buttonVariants({variant: 'outline', size: 'sm'}))}
+        >
+          {link.label}
+        </Link>
+      ))}
+    </div>
+  );
+}
+
 function AnalyticsExportToolbar({
   filters,
   basePath,
@@ -123,17 +140,7 @@ function AnalyticsExportToolbar({
         className,
       )}
     >
-      <div className="flex flex-wrap gap-2">
-        {crossLinks.map((link) => (
-          <Link
-            key={link.href + link.label}
-            href={link.href}
-            className={cn(buttonVariants({variant: 'outline', size: 'sm'}))}
-          >
-            {link.label}
-          </Link>
-        ))}
-      </div>
+      <AnalyticsCrossLinks links={crossLinks} />
 
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -178,4 +185,4 @@ function AnalyticsExportToolbar({
   );
 }
 
-export {AnalyticsExportToolbar};
+export {AnalyticsCrossLinks, AnalyticsExportToolbar};
