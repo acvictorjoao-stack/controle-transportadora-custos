@@ -43,7 +43,6 @@ import {OperationalDreCostAllocationDisclaimer} from './operational-dre-cost-all
 import {OperationalDreCostsOnlyBanner} from './operational-dre-costs-only-banner';
 import {ProfitabilityDataNotes} from './profitability-data-notes';
 import {resolveAttributedCostsCard} from '../utils/ranking-coverage';
-import {OperationalDreFiltersBar} from './operational-dre-filters';
 import {OperationalDreRouteCosts} from './operational-dre-route-costs';
 import dynamic from 'next/dynamic';
 import {Skeleton} from '@/components/ui/skeleton';
@@ -239,18 +238,13 @@ function RouteProfitabilityDashboard({
       exportPayload={exportPayload}
       insights={insights}
       crossLinks={crossLinks}
+      filterOptions={filterOptions}
     >
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-
-      <OperationalDreFiltersBar
-        options={filterOptions}
-        initialFilters={initialFilters}
-        basePath={ROUTES.dashboardRentabilidadeRotas}
-      />
 
       <OperationalDreCompetenceDisclaimer />
 

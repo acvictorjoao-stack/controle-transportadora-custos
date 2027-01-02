@@ -97,6 +97,13 @@ export function resolveNamedPeriodRange(
   return null;
 }
 
+/** Sem nenhuma data: a DRE soma todos os lançamentos. */
+export function isAllPeriod(
+  filters: Pick<OperationalDreFilters, 'dateFrom' | 'dateTo'>,
+): boolean {
+  return !filters.dateFrom && !filters.dateTo;
+}
+
 export function matchNamedPeriodPreset(
   filters: Pick<OperationalDreFilters, 'dateFrom' | 'dateTo'>,
   now: Date = new Date(),
